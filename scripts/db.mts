@@ -25,6 +25,15 @@ export async function openDb() {
       close: () => pool.end(),
     };
   }
+  // The local database can only be used by one program at a time. If the app
+  // is running, its copy wouldn't see our changes (and could overwrite them).
+  if (await localAppIsRunning()) {
+    console.error(
+      "The app is running (npm run dev) and holds the local database.\n" +
+        "Stop it first (Ctrl+C in its terminal), run this command again, then start the app again.",
+    );
+    process.exit(1);
+  }
   const client = new PGlite(".pglite");
   const db = drizzlePglite({ client, schema, casing: "snake_case" });
   return {
@@ -33,4 +42,14 @@ export async function openDb() {
     migrate: () => migratePglite(db, MIGRATIONS),
     close: () => client.close(),
   };
+}
+
+export async function localAppIsRunning() {
+  const port = process.env.PORT ?? "3000";
+  try {
+    await fetch(`http://localhost:${port}/manifest.webmanifest`, { signal: AbortSignal.timeout(1500) });
+    return true;
+  } catch {
+    return false;
+  }
 }

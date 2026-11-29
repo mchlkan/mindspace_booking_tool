@@ -10,7 +10,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.mts",
     "db:seed": "tsx scripts/seed.mts",
-    "db:reset": "rm -rf .pglite && npm run db:migrate && npm run db:seed",
+    "db:reset": "tsx scripts/app-stopped.mts && rm -rf .pglite && npm run db:migrate && npm run db:seed",
     "db:studio": "drizzle-kit studio",
     "typecheck": "next typegen && tsc --noEmit",
     "vercel-build": "npm run db:migrate && next build",
