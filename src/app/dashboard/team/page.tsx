@@ -1,11 +1,11 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { InviteForm, TeamRow } from "@/components/team";
-import { Card } from "@/components/ui";
+import { Alert, Card } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { listTeam } from "@/lib/team";
 
-export default function TeamPage() {
+export default function TeamPage({ searchParams }: PageProps<"/dashboard/team">) {
   return (
     <div className="space-y-4">
       <div>
@@ -15,6 +15,9 @@ export default function TeamPage() {
           Create a reset link here.
         </p>
       </div>
+      <Suspense fallback={null}>
+        {searchParams.then((sp) => sp.deleted && <Alert tone="navy">Account deleted.</Alert>)}
+      </Suspense>
       <Suspense fallback={<Card className="h-80 animate-pulse">{null}</Card>}>
         <Team />
       </Suspense>

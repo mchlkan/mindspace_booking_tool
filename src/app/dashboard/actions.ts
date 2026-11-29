@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { changePassword, requireAdmin, requireOrganiser } from "@/lib/auth";
 import { appUrl } from "@/lib/app-url";
-import { inviteOrganiser, inviteSchema, newAccessLink, setOrganiserDisabled } from "@/lib/team";
+import { deleteOrganiser, inviteOrganiser, inviteSchema, newAccessLink, setOrganiserDisabled } from "@/lib/team";
 import { cancelSessions, createSessions, setPaymentStatus, updateProfile, updateSession } from "@/lib/organiser";
 import { fieldErrors, readSessionForm, repeatFields, sessionFields } from "@/lib/session-input";
 import { saveImage, UploadError } from "@/lib/uploads";
@@ -167,4 +167,13 @@ export async function setDisabledAction(fd: FormData) {
   const admin = await requireAdmin();
   await setOrganiserDisabled(admin, String(fd.get("organiserId") ?? ""), fd.get("disabled") === "true");
   refresh();
+}
+
+export async function deleteOrganiserAction(fd: FormData) {
+  const admin = await requireAdmin();
+  const id = String(fd.get("organiserId") ?? "");
+  const result = await deleteOrganiser(admin, id);
+  // No names in the URL: it's personal data.
+  if (!result.ok) redirect(`/dashboard/team/${id}/delete?error=${result.reason}`);
+  redirect("/dashboard/team?deleted=1");
 }

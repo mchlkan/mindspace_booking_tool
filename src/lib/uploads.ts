@@ -1,7 +1,7 @@
 import "server-only";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { put } from "@vercel/blob";
+import { del, put } from "@vercel/blob";
 import { nanoid } from "nanoid";
 
 export const MAX_UPLOAD_BYTES = 3 * 1024 * 1024;
@@ -46,5 +46,24 @@ export async function readLocalUpload(parts: string[]) {
     return { data, type: ext === "jpg" ? "image/jpeg" : `image/${ext}` };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Removes an uploaded image (Vercel Blob or local). Built-in images such as
+ * /banners/… are left alone. Best effort: a failure is logged, not thrown.
+ */
+export async function deleteImage(url: string | null | undefined) {
+  if (!url) return;
+  try {
+    if (url.startsWith("/media/")) {
+      const rel = url.slice("/media/".length);
+      if (!/^(banners|photos)\/[\w-]{16}\.(jpg|png|webp)$/.test(rel)) return;
+      await unlink(path.join(process.cwd(), ".uploads", rel));
+    } else if (/^https:\/\/[\w-]+\.public\.blob\.vercel-storage\.com\//.test(url) && process.env.BLOB_READ_WRITE_TOKEN) {
+      await del(url);
+    }
+  } catch (err) {
+    console.warn(`[uploads] couldn't delete ${url}`, err);
   }
 }

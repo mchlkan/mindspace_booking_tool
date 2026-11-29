@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useId } from "react";
 import { inviteOrganiserAction, newAccessLinkAction, setDisabledAction, type FormState } from "@/app/dashboard/actions";
 import { CopyButton } from "@/components/copy-button";
@@ -70,7 +71,7 @@ type Member = {
   name: string;
   email: string;
   role: keyof typeof ROLE;
-  status: "pending" | "approved" | "disabled";
+  status: "pending" | "approved" | "disabled" | "deleted";
   hasPassword: boolean;
 };
 
@@ -110,6 +111,9 @@ export function TeamRow({ m, isMe }: { m: Member; isMe: boolean }) {
                 {disabled ? "Enable" : "Disable"}
               </button>
             </form>
+            <Link href={`/dashboard/team/${m.id}/delete`} className="font-semibold text-error underline underline-offset-4">
+              Delete
+            </Link>
           </div>
         )}
       </div>

@@ -27,7 +27,7 @@ export type Organiser = {
   name: string;
   email: string;
   role: "trainer" | "events_manager" | "admin";
-  status: "pending" | "approved" | "disabled";
+  status: "pending" | "approved" | "disabled" | "deleted";
   photoUrl: string | null;
   paymentLink: string | null;
 };

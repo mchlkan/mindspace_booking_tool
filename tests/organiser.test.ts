@@ -19,7 +19,7 @@ import {
   type Organiser,
 } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
-import { inviteOrganiser, newAccessLink, setOrganiserDisabled } from "@/lib/team";
+import { deleteOrganiser, deletionPreview, inviteOrganiser, listTeam, newAccessLink, setOrganiserDisabled } from "@/lib/team";
 import { createBooking, getBookingByToken, type BookingInput } from "@/lib/booking";
 import {
   cancelSessions,
@@ -32,7 +32,7 @@ import {
 import { sessionFields, type SessionFields } from "@/lib/session-input";
 import { addDays, lisbonToday, utcToLisbon } from "@/lib/time";
 
-const { organisers, sessions, accountLinks } = schema;
+const { organisers, sessions, bookings, accountLinks } = schema;
 const PASSWORD = "correct horse battery";
 const HOUR = 3_600_000;
 const noRepeat = { repeatWeekly: false, repeatUntil: "" };
@@ -351,5 +351,78 @@ describe("private links", () => {
     const [{ slug }] = await db.select({ slug: sessions.privateSlug }).from(sessions).where(eq(sessions.id, id));
     assert.deepEqual(await createBooking(bookingInput(id)), { ok: false, reason: "not_found" });
     assert.ok((await createBooking(bookingInput(id, { privateSlug: slug! }))).ok);
+  });
+});
+
+describe("deleting an account", () => {
+  test("blocked while they have upcoming sessions", async () => {
+    const [id] = await create(ana);
+    assert.ok((await createBooking(bookingInput(id))).ok);
+    assert.equal((await deletionPreview(admin, ana.id))?.blocking.length, 1);
+    assert.deepEqual(await deleteOrganiser(admin, ana.id), { ok: false, reason: "upcoming_sessions" });
+    assert.ok((await cancelSessions(ana, id, "one")).ok);
+    assert.equal((await deletionPreview(admin, ana.id))?.blocking.length, 0);
+  });
+
+  test("removes the account but keeps their sessions, bookings and payment status", async () => {
+    // A past class with a paid booking.
+    const past = new Date(Date.now() - 48 * HOUR);
+    const [old] = await db
+      .insert(sessions)
+      .values({
+        kind: "training", organiserId: ana.id, title: "Old class", location: "Roof", priceCents: 500,
+        acceptsCash: true, startsAt: past, endsAt: new Date(past.getTime() + HOUR), spotLimit: 5,
+      })
+      .returning();
+    const [paid] = await db
+      .insert(bookings)
+      .values({
+        sessionId: old.id, fullName: "Inês Duarte", email: "ines@example.com", paymentMethod: "cash",
+        status: "confirmed", paymentStatus: "paid", cancelToken: "t".repeat(32), consentAt: past,
+      })
+      .returning();
+    const login = await signInWithPassword("ana@example.com", PASSWORD);
+    assert.ok(login.ok);
+
+    const preview = await deletionPreview(admin, ana.id);
+    assert.equal(preview?.keptSessions, 1);
+    assert.equal(preview?.keptBookings, 1);
+    assert.deepEqual(await deleteOrganiser(admin, ana.id), { ok: true, name: "Ana Costa" });
+
+    // Kept: the session and its paid booking, still under Ana's name.
+    const [s2] = await db.select().from(sessions).where(eq(sessions.id, old.id));
+    assert.equal(s2.organiserId, ana.id);
+    const [b2] = await db.select().from(bookings).where(eq(bookings.id, paid.id));
+    assert.equal(b2.paymentStatus, "paid");
+    const [o] = await db.select().from(organisers).where(eq(organisers.id, ana.id));
+    assert.equal(o.name, "Ana Costa");
+    assert.equal(o.status, "deleted");
+
+    // Removed: personal details and access.
+    assert.notEqual(o.email, "ana@example.com");
+    assert.equal(o.passwordHash, null);
+    assert.equal(o.paymentLink, null);
+    assert.equal(await organiserForSessionToken(login.sessionToken), null);
+    assert.equal((await signInWithPassword("ana@example.com", PASSWORD)).ok, false);
+
+    // Gone from the team list, shown as former on the admin dashboard, email reusable.
+    assert.ok(!(await listTeam()).some((m) => m.id === ana.id));
+    assert.ok((await listDashboardSessions(admin, new Date(past.getTime() - HOUR))).some((r) => r.organiserName === "Ana Costa (former)"));
+    assert.ok((await inviteOrganiser(admin, { name: "Ana Costa", email: "ana@example.com", role: "trainer" })).ok);
+  });
+
+  test("deleted accounts can't be re-enabled, re-linked or deleted twice", async () => {
+    assert.ok((await deleteOrganiser(admin, bo.id)).ok);
+    await setOrganiserDisabled(admin, bo.id, false);
+    const [o] = await db.select({ status: organisers.status }).from(organisers).where(eq(organisers.id, bo.id));
+    assert.equal(o.status, "deleted");
+    assert.equal(await newAccessLink(admin, bo.id), null);
+    assert.deepEqual(await deleteOrganiser(admin, bo.id), { ok: false, reason: "not_found" });
+  });
+
+  test("only admins can delete, and never themselves", async () => {
+    assert.deepEqual(await deleteOrganiser(ana, bo.id), { ok: false, reason: "not_allowed" });
+    assert.deepEqual(await deleteOrganiser(admin, admin.id), { ok: false, reason: "self" });
+    assert.equal(await deletionPreview(ana, bo.id), null);
   });
 });

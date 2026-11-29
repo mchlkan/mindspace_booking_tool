@@ -29,6 +29,9 @@ export const organiserStatus = pgEnum("organiser_status", [
   "pending",
   "approved",
   "disabled",
+  // Account removed by an admin: no email, password or photo left; the row
+  // stays only as the name on their past sessions (earnings history).
+  "deleted",
 ]);
 
 export const sessionKind = pgEnum("session_kind", ["training", "event"]);

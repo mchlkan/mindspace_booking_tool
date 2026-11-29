@@ -24,7 +24,7 @@ The data is relational, and correctness matters at exactly one point: **two peop
 
 ### Data model (first cut)
 
-- **organisers**: id, email, name, photo_url, payment_link, password_hash, role (`trainer` | `events_manager` | `admin`), status (`pending` | `approved` | `disabled`)
+- **organisers**: id, email, name, photo_url, payment_link, password_hash, role (`trainer` | `events_manager` | `admin`), status (`pending` | `approved` | `disabled` | `deleted`: account removed, name kept on past sessions for the earnings history)
 - **series**: id, organiser_id, weekly rule (weekday, time), until_date. Generates sessions
 - **sessions**: id, kind (`training` | `event`), organiser_id, series_id?, title, description, location, starts_at, ends_at, spot_limit, mat_limit, price_cents, payment_methods (`cash`, `link`), visibility (`public` | `private`), private_slug (random, unguessable), banner_url, status (`published` | `cancelled`), cancel_cutoff_hours (default 24)
 - **bookings**: id, session_id, full_name, email, mat_requested, payment_method, payment_status (`pending` | `participant_confirmed` | `paid` | `expired` | `cancelled`), cancel_token (random), consent_at, created_at, hold_expires_at. Unique (session_id, lower(email)) among active bookings

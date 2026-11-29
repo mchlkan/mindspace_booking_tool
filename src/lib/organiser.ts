@@ -121,7 +121,7 @@ export async function listDashboardSessions(me: Organiser, now = new Date()) {
       matLimit: sessions.matLimit,
       priceCents: sessions.priceCents,
       seriesId: sessions.seriesId,
-      organiserName: organisers.name,
+      organiserName: sql<string>`${organisers.name} || case when ${organisers.status} = 'deleted' then ' (former)' else '' end`,
       spotsTaken: spotsTakenSql,
       matsTaken: matsTakenSql,
       unpaid: unpaidSql,

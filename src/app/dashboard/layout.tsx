@@ -34,11 +34,12 @@ async function Nav() {
   const link = "rounded-full px-2.5 py-1.5 text-sm font-semibold whitespace-nowrap text-cream-50 hover:bg-navy-700";
   return (
     <nav className="flex items-center gap-1" aria-label="Organiser">
+      {/* Main action first, so it sits in the same place for every role. */}
+      <Link href="/dashboard/sessions/new" className="mr-1 rounded-full bg-sun-500 px-3 py-1.5 text-sm font-bold whitespace-nowrap text-navy-700 hover:brightness-95">
+        + New
+      </Link>
       <Link href="/dashboard" className={`hidden sm:inline-block ${link}`}>
         Sessions
-      </Link>
-      <Link href="/dashboard/sessions/new" className="rounded-full bg-sun-500 px-3 py-1.5 text-sm font-bold whitespace-nowrap text-navy-700 hover:brightness-95">
-        + New
       </Link>
       {me.role === "admin" && (
         <Link href="/dashboard/team" className={link}>

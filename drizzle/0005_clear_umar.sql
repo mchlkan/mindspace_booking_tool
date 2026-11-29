@@ -1,0 +1,1 @@
+ALTER TYPE "public"."organiser_status" ADD VALUE 'deleted';
