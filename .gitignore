@@ -49,3 +49,9 @@ node_modules
 
 # locally uploaded images (production uses Vercel Blob)
 /.uploads/
+
+# Claude Code: personal, local-only files (shared .claude/launch.json stays tracked)
+CLAUDE.md
+CLAUDE.local.md
+.claude/*
+!.claude/launch.json

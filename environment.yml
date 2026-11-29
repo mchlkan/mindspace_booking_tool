@@ -1,0 +1,9 @@
+# Pins the Node.js toolchain so everyone in the group builds with the same version.
+#   conda env create -f environment.yml
+#   conda activate mindspace
+#   npm ci
+name: mindspace
+channels:
+  - conda-forge
+dependencies:
+  - nodejs=26

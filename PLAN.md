@@ -115,6 +115,7 @@ The app sends **no email**: the club can't send from `mindspace.club@novasbe.pt`
 | 4 | **Payment holds**: mark expired holds, show "says paid" separately | Open |
 | 6 | **Admin**: all-sessions view, organiser management (invites done in 3b) | Partly done |
 | 7 | **Polish**: GDPR deletion job, rate limiting on booking and sign-in, accessibility pass | Open |
+| D | **Deploy**: Vercel (Hobby, team `fams10`) + Neon (Frankfurt, preview DB branches) + Blob (public); live at https://mindspace-booking-tool.vercel.app, admins invited | Done (29 Nov 2026) |
 
 Phase 5 (member verification by email code) was dropped; see PRD-CHANGES.md.
 
@@ -124,7 +125,7 @@ Decided 26 Nov 2026:
 - **Private trainings**: anyone with the link can book
 - **Fonts**: League Spartan everywhere (plus Open Sauce for the logo); no Tan Nimbus
 - **No email at all** (decided 29 Nov 2026): SMTP with mindspace.club@novasbe.pt isn't possible and the club has no own domain. Passwords + invite links for organisers; private events via secret link; organisers inform participants of changes. Details in PRD-CHANGES.md
+- **Vercel access** (resolved 29 Nov 2026): `mchlkan` imported the repo into Vercel team `fams10`; pushes to `main` deploy to production, other branches get previews
 
 Still open:
-1. **Vercel access**: repo is owned by `mchlkan`; needs the Vercel GitHub app or a repo transfer
-2. **Vercel plan**: Hobby is for non-commercial use; fine for a student club, but confirm nothing is sold through the app (the PRD says no money passes through it, which helps)
+1. **Vercel plan**: Hobby is for non-commercial use; fine for a student club, but confirm nothing is sold through the app (the PRD says no money passes through it, which helps)

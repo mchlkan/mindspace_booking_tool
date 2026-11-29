@@ -8,7 +8,16 @@ Mobile-first booking app for the Mindspace student club: classes and events, boo
 
 No accounts or Docker needed. Without `DATABASE_URL`, the app uses an embedded Postgres (PGlite) stored in `./.pglite`.
 
+Node is pinned with conda so everyone uses the same version (Node 26). Once:
+
 ```bash
+conda env create -f environment.yml
+```
+
+Then in each terminal:
+
+```bash
+conda activate mindspace
 npm install
 npm run db:reset   # create the local database and load demo data
 npm run dev        # http://localhost:3000
@@ -30,12 +39,16 @@ Run the tests (against a throwaway in-memory database) with `npm test`.
 
 ## Deploy (Vercel + Neon)
 
-1. Import the GitHub repo in Vercel (framework: Next.js, defaults are fine).
-2. In the Vercel project: **Storage → Create Database → Neon**, connect it to all environments. This sets `DATABASE_URL`.
-3. **Storage → Blob** for banner and profile photos (sets `BLOB_READ_WRITE_TOKEN`).
+**Live:** https://mindspace-booking-tool.vercel.app (Vercel team `fams10`, Hobby). Every push to `main` deploys to production; every other branch and PR gets a preview URL. Preview deployments use their own Neon database branch, so they never touch live data.
+
+How it was set up (for a fresh project):
+
+1. Import the GitHub repo in Vercel (framework: Next.js, defaults are fine; Vercel runs the `vercel-build` script).
+2. **Storage → Neon** (Free, Frankfurt, Neon Auth off). Connect to Production + Preview, tick **Create database branch for Preview**, prefix `DATABASE` so the variable is `DATABASE_URL`.
+3. **Storage → Blob** (Frankfurt), access **Public** (the app uploads with `access: "public"`), tick **Add a read-write token**, default prefix → `BLOB_READ_WRITE_TOKEN`.
 4. Redeploy. The `vercel-build` script applies migrations before each build.
-5. Create the first admin against the Neon database and open the printed link to set a password:
-   `DATABASE_URL=… APP_URL=https://your-app.vercel.app npm run invite -- --email you@example.com --name "Your Name" --role admin`
+5. Create the first admin against the Neon database and open the printed link to set a password. The connection string is under Vercel → Storage → the database → Quickstart → **Show secret** (`DATABASE_URL`):
+   `DATABASE_URL='…' APP_URL=https://mindspace-booking-tool.vercel.app npm run invite -- --email you@example.com --name "Your Name" --role admin`
    After that, admins invite everyone else from the dashboard's **Team** page.
 
 ## Organisers
