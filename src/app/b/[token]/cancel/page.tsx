@@ -7,6 +7,7 @@ import { cancelBookingAction } from "@/app/actions";
 import { SessionFacts } from "@/components/session-facts";
 import { SiteHeader } from "@/components/site-header";
 import { getBookingByToken } from "@/lib/booking";
+import { CLUB_CONTACT_EMAIL } from "@/lib/club";
 import { formatDay, formatTime } from "@/lib/format";
 
 export const metadata: Metadata = {
@@ -16,7 +17,7 @@ export const metadata: Metadata = {
 };
 
 const ERRORS: Record<string, string> = {
-  too_late: "It's too close to the session to cancel online. Please reply to your confirmation email instead.",
+  too_late: `It's too close to the session to cancel online. Please let the organiser or the club (${CLUB_CONTACT_EMAIL}) know.`,
   not_active: "This booking is no longer active, so there's nothing to cancel.",
   not_found: "We couldn't find this booking.",
 };
@@ -68,7 +69,7 @@ async function CancelConfirm({ token, error }: { token: string; error?: string }
             Your spot will go to someone else. You can cancel until {formatDay(booking.cancelDeadline)},{" "}
             {formatTime(booking.cancelDeadline)}.
             {booking.paymentStatus !== "unpaid" &&
-              " If you've already paid, refunds are handled directly by the organiser, so reply to your confirmation email."}
+              ` If you've already paid, refunds are handled directly by ${booking.organiserName}.`}
           </p>
           <form action={cancelBookingAction}>
             <input type="hidden" name="token" value={token} />

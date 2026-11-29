@@ -22,6 +22,20 @@
       "when": 1795709681137,
       "tag": "0002_good_master_chief",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795943701308,
+      "tag": "0003_handy_sphinx",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795943701656,
+      "tag": "0004_sad_nuke",
+      "breakpoints": true
     }
   ]
 }

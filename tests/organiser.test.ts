@@ -3,25 +3,24 @@
  * permissions, payment tracking and private links.
  */
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { before, beforeEach, describe, test } from "node:test";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { PgliteDatabase } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { db, schema } from "@/db";
 import {
-  consumeLoginToken,
+  changePassword,
+  createAccountLink,
   hashToken,
   organiserForSessionToken,
-  peekLoginToken,
-  requestLoginLink,
+  peekAccountLink,
+  setPasswordWithLink,
+  signInWithPassword,
   type Organiser,
 } from "@/lib/auth";
+import { hashPassword } from "@/lib/password";
+import { inviteOrganiser, newAccessLink, setOrganiserDisabled } from "@/lib/team";
 import { createBooking, getBookingByToken, type BookingInput } from "@/lib/booking";
-import { listOutbox } from "@/lib/email/transport";
-import { notifySessionChanged, notifySessionsCancelled, scheduleReminderIfDue } from "@/lib/notifications";
 import {
   cancelSessions,
   createSessions,
@@ -33,7 +32,8 @@ import {
 import { sessionFields, type SessionFields } from "@/lib/session-input";
 import { addDays, lisbonToday, utcToLisbon } from "@/lib/time";
 
-const { organisers, sessions, bookings, loginTokens, emailLog } = schema;
+const { organisers, sessions, accountLinks } = schema;
+const PASSWORD = "correct horse battery";
 const HOUR = 3_600_000;
 const noRepeat = { repeatWeekly: false, repeatUntil: "" };
 
@@ -44,20 +44,19 @@ let admin: Organiser;
 
 before(async () => {
   assert.equal(process.env.DATABASE_URL, undefined);
-  assert.equal(process.env.RESEND_API_KEY, undefined);
   await migrate(db as unknown as PgliteDatabase, { migrationsFolder: "drizzle" });
 });
 
 beforeEach(async () => {
-  process.env.EMAIL_OUTBOX_DIR = await mkdtemp(path.join(tmpdir(), "mindspace-outbox-"));
-  await db.execute(sql`truncate email_log, bookings, sessions, series, login_tokens, auth_sessions, organisers cascade`);
+  await db.execute(sql`truncate bookings, sessions, series, account_links, auth_sessions, organisers cascade`);
+  const passwordHash = await hashPassword(PASSWORD);
   const rows = await db
     .insert(organisers)
     .values([
-      { email: "ana@example.com", name: "Ana Costa", role: "trainer", status: "approved", paymentLink: "https://pay.example/ana" },
-      { email: "bo@example.com", name: "Bo Lima", role: "trainer", status: "approved" },
-      { email: "joao@example.com", name: "João Silva", role: "events_manager", status: "approved" },
-      { email: "admin@example.com", name: "Admin", role: "admin", status: "approved" },
+      { email: "ana@example.com", name: "Ana Costa", role: "trainer", status: "approved", paymentLink: "https://pay.example/ana", passwordHash },
+      { email: "bo@example.com", name: "Bo Lima", role: "trainer", status: "approved", passwordHash },
+      { email: "joao@example.com", name: "João Silva", role: "events_manager", status: "approved", passwordHash },
+      { email: "admin@example.com", name: "Admin", role: "admin", status: "approved", passwordHash },
     ])
     .returning();
   [ana, bo, joao, admin] = rows as Organiser[];
@@ -103,51 +102,97 @@ async function create(me: Organiser, f = fields(), repeat = noRepeat) {
 
 // ---------------------------------------------------------------------------
 
-describe("sign-in links", () => {
-  test("emails a one-time link that signs in exactly once", async () => {
-    await requestLoginLink("ANA@example.com");
-    const [email] = await listOutbox();
-    assert.equal(email.to, "ana@example.com");
-    const token = email.html.match(/verify\?token=([\w-]{43})/)?.[1];
-    assert.ok(token, "link with token in email");
+describe("password sign-in", () => {
+  test("right password signs in (email is case-insensitive); wrong one doesn't", async () => {
+    const ok = await signInWithPassword("ANA@example.com", PASSWORD);
+    assert.ok(ok.ok);
+    assert.equal((await organiserForSessionToken(ok.sessionToken))?.id, ana.id);
+    assert.deepEqual(await signInWithPassword("ana@example.com", "wrong password"), { ok: false, reason: "invalid" });
+    assert.deepEqual(await signInWithPassword("nobody@example.com", PASSWORD), { ok: false, reason: "invalid" });
+  });
+
+  test("passwords are stored as scrypt hashes, never in plain text", async () => {
+    const [row] = await db.select({ h: organisers.passwordHash }).from(organisers).where(eq(organisers.id, ana.id));
+    assert.match(row.h!, /^scrypt\$16384\$8\$1\$/);
+    assert.ok(!row.h!.includes(PASSWORD));
+  });
+
+  test("5 wrong passwords lock the account for 15 minutes", async () => {
+    const t0 = new Date();
+    for (let i = 0; i < 4; i++) assert.equal((await signInWithPassword("ana@example.com", "nope", t0)).ok, false);
+    assert.deepEqual(await signInWithPassword("ana@example.com", "nope", t0), { ok: false, reason: "locked" });
+    assert.deepEqual(await signInWithPassword("ana@example.com", PASSWORD, t0), { ok: false, reason: "locked" }, "even the right one");
+    assert.ok((await signInWithPassword("ana@example.com", PASSWORD, new Date(t0.getTime() + 16 * 60_000))).ok);
+  });
+
+  test("disabled organisers can't sign in, and their open sessions end", async () => {
+    const s = await signInWithPassword("bo@example.com", PASSWORD);
+    assert.ok(s.ok);
+    assert.ok(await setOrganiserDisabled(admin, bo.id, true));
+    assert.equal(await organiserForSessionToken(s.sessionToken), null);
+    assert.deepEqual(await signInWithPassword("bo@example.com", PASSWORD), { ok: false, reason: "invalid" });
+  });
+
+  test("changing your password needs the current one", async () => {
+    assert.equal((await changePassword(ana, "wrong", "a brand new password")).ok, false);
+    assert.equal((await changePassword(ana, PASSWORD, "short")).ok, false);
+    assert.ok((await changePassword(ana, PASSWORD, "a brand new password")).ok);
+    assert.ok((await signInWithPassword("ana@example.com", "a brand new password")).ok);
+  });
+});
+
+describe("invite and reset links", () => {
+  test("admin invites an organiser; the link sets a password once and signs them in", async () => {
+    const r = await inviteOrganiser(admin, { name: "Rita Mendes", email: "rita@example.com", role: "trainer" });
+    assert.ok(r.ok);
+    const token = r.path.split("/").pop()!;
+    assert.equal((await peekAccountLink(token))?.purpose, "invite");
 
     // Only the hash is stored.
-    const [row] = await db.select().from(loginTokens);
+    const [row] = await db.select().from(accountLinks).where(eq(accountLinks.organiserId, r.organiserId));
     assert.equal(row.tokenHash, hashToken(token));
-    assert.notEqual(row.tokenHash, token);
 
-    assert.equal((await peekLoginToken(token))?.email, "ana@example.com");
-    const session = await consumeLoginToken(token);
+    assert.equal(await setPasswordWithLink(token, "short"), null, "too short");
+    const session = await setPasswordWithLink(token, "rita's new password");
     assert.ok(session);
-    assert.equal((await organiserForSessionToken(session.sessionToken))?.id, ana.id);
-    assert.equal(await consumeLoginToken(token), null, "second use fails");
+    assert.equal((await organiserForSessionToken(session.sessionToken))?.email, "rita@example.com");
+    assert.equal(await setPasswordWithLink(token, "another password!"), null, "works once");
+    assert.ok((await signInWithPassword("rita@example.com", "rita's new password")).ok);
   });
 
-  test("unknown or disabled emails get nothing (and the form doesn't say so)", async () => {
-    await db.update(organisers).set({ status: "disabled" }).where(eq(organisers.id, bo.id));
-    await requestLoginLink("nobody@example.com");
-    await requestLoginLink("bo@example.com");
-    assert.equal((await listOutbox()).length, 0);
+  test("only admins can invite; duplicate emails are refused", async () => {
+    assert.equal((await inviteOrganiser(ana, { name: "X Y", email: "x@example.com", role: "admin" })).ok, false);
+    const dup = await inviteOrganiser(admin, { name: "Ana Again", email: "ana@example.com", role: "trainer" });
+    assert.equal(!dup.ok && dup.field, "email");
   });
 
-  test("links expire after 15 minutes", async () => {
+  test("reset link: new password works, old one and old sessions don't; older links stop working", async () => {
+    const old = await signInWithPassword("ana@example.com", PASSWORD);
+    assert.ok(old.ok);
+    const first = await newAccessLink(admin, ana.id);
+    const second = await newAccessLink(admin, ana.id);
+    assert.ok(first && second);
+    assert.equal(await peekAccountLink(first.token), null, "replaced by the newer link");
+    assert.equal((await peekAccountLink(second.token))?.purpose, "reset");
+
+    assert.ok(await setPasswordWithLink(second.token, "fresh password 123"));
+    assert.equal(await organiserForSessionToken(old.sessionToken), null, "signed out elsewhere");
+    assert.equal((await signInWithPassword("ana@example.com", PASSWORD)).ok, false);
+    assert.ok((await signInWithPassword("ana@example.com", "fresh password 123")).ok);
+  });
+
+  test("links expire (invite 7 days, reset 24 h)", async () => {
     const t0 = new Date();
-    await requestLoginLink("ana@example.com", t0);
-    const token = (await listOutbox())[0].html.match(/verify\?token=([\w-]{43})/)![1];
-    assert.equal(await consumeLoginToken(token, new Date(t0.getTime() + 16 * 60_000)), null);
+    const reset = await createAccountLink(ana.id, "reset", t0);
+    assert.equal(await setPasswordWithLink(reset.token, "too late password", new Date(t0.getTime() + 25 * HOUR)), null);
+    const invite = await createAccountLink(bo.id, "invite", t0);
+    assert.ok(await setPasswordWithLink(invite.token, "still in time pw", new Date(t0.getTime() + 6 * 24 * HOUR)));
   });
 
-  test("at most 3 links per 15 minutes", async () => {
-    for (let i = 0; i < 5; i++) await requestLoginLink("ana@example.com");
-    assert.equal((await listOutbox()).length, 3);
-  });
-
-  test("disabling an organiser ends their sessions", async () => {
-    await requestLoginLink("ana@example.com");
-    const token = (await listOutbox())[0].html.match(/verify\?token=([\w-]{43})/)![1];
-    const s = await consumeLoginToken(token);
-    await db.update(organisers).set({ status: "disabled" }).where(eq(organisers.id, ana.id));
-    assert.equal(await organiserForSessionToken(s!.sessionToken), null);
+  test("non-admins can't create links or disable people; admins can't disable themselves", async () => {
+    assert.equal(await newAccessLink(ana, bo.id), null);
+    assert.equal(await setOrganiserDisabled(ana, bo.id, true), false);
+    assert.equal(await setOrganiserDisabled(admin, admin.id, true), false);
   });
 });
 
@@ -226,28 +271,18 @@ describe("permissions", () => {
 });
 
 describe("editing and cancelling", () => {
-  test("moving a session emails everyone booked with the change and a calendar update", async () => {
+  test("moving a session reports what changed; the booking page shows the new details", async () => {
     const [id] = await create(ana, fields({ date: addDays(lisbonToday(), 1), startTime: "23:00", endTime: "23:45" }));
-    const b1 = await createBooking(bookingInput(id, { fullName: "Inês Duarte" }));
-    const b2 = await createBooking(bookingInput(id));
-    assert.ok(b1.ok && b2.ok);
-    const cancelled = await createBooking(bookingInput(id));
-    assert.ok(cancelled.ok);
-    await db.update(bookings).set({ status: "cancelled" }).where(eq(bookings.id, cancelled.bookingId));
-
+    const b = await createBooking(bookingInput(id));
+    assert.ok(b.ok);
     const moved = fields({ date: addDays(lisbonToday(), 3), startTime: "18:00", endTime: "19:00", location: "Park" });
     const r = await updateSession(ana, id, moved, undefined);
     assert.ok(r.ok && r.timeChanged && r.locationChanged);
-    const res = await notifySessionChanged(id, r.previous);
-    assert.equal(res.notified, 2, "only active bookings");
-
-    const emails = (await listOutbox()).filter((e) => e.subject.startsWith("Changed"));
-    assert.equal(emails.length, 2);
-    const ines = emails.find((e) => e.text.includes("Hi Inês"))!;
-    assert.match(ines.text, /Time:/);
-    assert.match(ines.text, /Place:/);
-    assert.match(ines.attachments[0].content, /SEQUENCE:[1-9]\d*/);
-    assert.match(ines.attachments[0].content, /LOCATION:Park/);
+    const view = await getBookingByToken(b.token);
+    assert.equal(view?.location, "Park");
+    assert.equal(utcToLisbon(view!.startsAt).time, "18:00");
+    const same = await updateSession(ana, id, moved, undefined);
+    assert.ok(same.ok && !same.timeChanged && !same.locationChanged);
   });
 
   test("can't lower spots below the number already booked", async () => {
@@ -258,7 +293,7 @@ describe("editing and cancelling", () => {
     assert.equal(!r.ok && r.field, "spotLimit");
   });
 
-  test("cancelling 'this and later weeks' cancels the rest of the series, emails people, blocks bookings", async () => {
+  test("cancelling 'this and later weeks' cancels the rest of the series and blocks bookings", async () => {
     const ids = await create(ana, fields({ date: addDays(lisbonToday(), 3) }), {
       repeatWeekly: true,
       repeatUntil: addDays(lisbonToday(), 24),
@@ -273,28 +308,8 @@ describe("editing and cancelling", () => {
     const status = await db.select({ id: sessions.id, status: sessions.status }).from(sessions);
     assert.equal(status.find((s) => s.id === ids[0])?.status, "published");
 
-    await notifySessionsCancelled(r.ids);
-    const [email] = (await listOutbox()).filter((e) => e.subject.startsWith("Cancelled"));
-    assert.ok(email);
-    assert.match(email.attachments[0].content, /STATUS:CANCELLED/);
     assert.equal((await getBookingByToken(booked.token))?.sessionStatus, "cancelled");
     assert.deepEqual(await createBooking(bookingInput(ids[3])), { ok: false, reason: "not_found" });
-  });
-
-  test("cancelling a session cancels its scheduled reminders", async () => {
-    const [id] = await create(ana, fields({ date: addDays(lisbonToday(), 2), startTime: "12:00", endTime: "13:00" }));
-    const b = await createBooking(bookingInput(id));
-    assert.ok(b.ok);
-    await db.update(bookings).set({ createdAt: new Date(Date.now() - 72 * HOUR) }).where(eq(bookings.id, b.bookingId));
-    assert.equal(await scheduleReminderIfDue(b.bookingId), "scheduled");
-    const r = await cancelSessions(ana, id, "one");
-    assert.ok(r.ok);
-    await notifySessionsCancelled(r.ids);
-    const live = await db
-      .select()
-      .from(emailLog)
-      .where(and(eq(emailLog.bookingId, b.bookingId), eq(emailLog.type, "session_reminder"), isNull(emailLog.cancelledAt)));
-    assert.equal(live.length, 0);
   });
 });
 
@@ -331,9 +346,10 @@ describe("private links", () => {
     assert.ok((await createBooking(bookingInput(id, { privateSlug: slug! }))).ok);
   });
 
-  test("private (members-only) events aren't bookable yet, even with the link", async () => {
+  test("private events: also bookable with the link only (no member check, see PRD-CHANGES.md)", async () => {
     const [id] = await create(joao, fields({ kind: "event", matLimit: 0, acceptsLink: false, visibility: "private" }));
     const [{ slug }] = await db.select({ slug: sessions.privateSlug }).from(sessions).where(eq(sessions.id, id));
-    assert.deepEqual(await createBooking(bookingInput(id, { privateSlug: slug! })), { ok: false, reason: "not_found" });
+    assert.deepEqual(await createBooking(bookingInput(id)), { ok: false, reason: "not_found" });
+    assert.ok((await createBooking(bookingInput(id, { privateSlug: slug! }))).ok);
   });
 });

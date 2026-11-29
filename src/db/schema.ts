@@ -73,22 +73,16 @@ export const organisers = pgTable(
     name: text().notNull(),
     photoUrl: text(),
     paymentLink: text(),
+    /** scrypt hash; null until the organiser accepts their invite. */
+    passwordHash: text(),
+    /** Failed sign-ins in a row, and a short lock after too many. */
+    failedLogins: smallint().notNull().default(0),
+    lockedUntil: timestamp({ withTimezone: true }),
     role: organiserRole().notNull(),
     status: organiserStatus().notNull().default("pending"),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("organisers_email_idx").on(sql`lower(${t.email})`)],
-);
-
-/** Admin-maintained list of club member emails (for private events). */
-export const members = pgTable(
-  "members",
-  {
-    id: uuid().primaryKey().defaultRandom(),
-    email: text().notNull(),
-    addedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [uniqueIndex("members_email_idx").on(sql`lower(${t.email})`)],
 );
 
 /** A weekly recurring class. Generates one row in `sessions` per week. */
@@ -171,7 +165,7 @@ export const bookings = pgTable(
     paymentStatus: paymentStatus().notNull().default("unpaid"),
     /** Payment-link bookings only: spot is released after this time if unpaid. */
     holdExpiresAt: timestamp({ withTimezone: true }),
-    /** Secret for the cancel link in the confirmation email. */
+    /** Secret in the booking page URL (/b/[token]): view, pay, cancel. */
     cancelToken: text().notNull().unique(),
     consentAt: timestamp({ withTimezone: true }).notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -187,66 +181,28 @@ export const bookings = pgTable(
   ],
 );
 
-/** One-time codes for member verification on private events. */
-export const otpCodes = pgTable(
-  "otp_codes",
-  {
-    id: uuid().primaryKey().defaultRandom(),
-    email: text().notNull(),
-    codeHash: text().notNull(),
-    expiresAt: timestamp({ withTimezone: true }).notNull(),
-    attempts: smallint().notNull().default(0),
-    consumedAt: timestamp({ withTimezone: true }),
-    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [index("otp_codes_email_idx").on(sql`lower(${t.email})`)],
-);
-
-/** Record of sent emails: prevents duplicate reminders, aids debugging. */
-export const emailLog = pgTable(
-  "email_log",
-  {
-    id: uuid().primaryKey().defaultRandom(),
-    type: text().notNull(), // e.g. booking_confirmed, session_reminder
-    toEmail: text().notNull(),
-    bookingId: uuid().references(() => bookings.id, { onDelete: "set null" }),
-    sessionId: uuid().references(() => sessions.id, { onDelete: "set null" }),
-    /** Resend email id, or "local-…" / "skipped-…" when Resend isn't configured. */
-    resendId: text(),
-    /** Set for emails scheduled to go out later (e.g. 24 h reminders). */
-    scheduledFor: timestamp({ withTimezone: true }),
-    /** Set when a scheduled email was cancelled before it went out. */
-    cancelledAt: timestamp({ withTimezone: true }),
-    sentAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [
-    index("email_log_booking_idx").on(t.bookingId),
-    // At most one live reminder per booking, even if two jobs race.
-    uniqueIndex("email_log_one_reminder_per_booking")
-      .on(t.bookingId, t.type)
-      .where(sql`${t.type} = 'session_reminder' and ${t.cancelledAt} is null`),
-  ],
-);
-
 // ---------------------------------------------------------------------------
-// Organiser sign-in (email links) and login sessions
+// Organiser accounts: passwords set through one-time links from the admin
 // Only SHA-256 hashes of tokens are stored, never the tokens themselves.
 // ---------------------------------------------------------------------------
 
-/** One-time sign-in links emailed to organisers. */
-export const loginTokens = pgTable(
-  "login_tokens",
+export const accountLinkPurpose = pgEnum("account_link_purpose", ["invite", "reset"]);
+
+/** One-time invite / password-reset links the admin shares (chat, in person). */
+export const accountLinks = pgTable(
+  "account_links",
   {
     id: uuid().primaryKey().defaultRandom(),
     organiserId: uuid()
       .notNull()
       .references(() => organisers.id, { onDelete: "cascade" }),
+    purpose: accountLinkPurpose().notNull(),
     tokenHash: text().notNull().unique(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     usedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("login_tokens_organiser_idx").on(t.organiserId, t.createdAt)],
+  (t) => [index("account_links_organiser_idx").on(t.organiserId)],
 );
 
 /** Signed-in browser sessions (the cookie holds the token, the DB its hash). */

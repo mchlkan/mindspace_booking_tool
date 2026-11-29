@@ -177,6 +177,8 @@ export async function getManagedSession(me: Organiser, id: string) {
       id: bookings.id,
       fullName: bookings.fullName,
       email: bookings.email,
+      /** Secret booking-page token, so the organiser can resend someone their link. */
+      token: bookings.cancelToken,
       matRequested: bookings.matRequested,
       paymentMethod: bookings.paymentMethod,
       paymentStatus: bookings.paymentStatus,

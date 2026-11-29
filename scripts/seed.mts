@@ -6,6 +6,10 @@
 import { nanoid } from "nanoid";
 import { openDb } from "./db.mts";
 import * as s from "../src/db/schema.ts";
+import { hashPassword } from "../src/lib/password.ts";
+
+/** Local demo only: every demo organiser signs in with this password. */
+const DEMO_PASSWORD = "mindspace-demo";
 
 if (process.env.DATABASE_URL && process.env.SEED_ALLOW_REMOTE !== "1") {
   console.error(
@@ -33,34 +37,34 @@ function lisbon(daysFromNow: number, hh: number, mm = 0): Date {
 const minutes = (d: Date, m: number) => new Date(d.getTime() + m * 60_000);
 
 const { db, target, close } = await openDb();
+const passwordHash = await hashPassword(DEMO_PASSWORD);
 console.log(`Seeding ${target}…`);
 
 await db.transaction(async (tx) => {
-  for (const t of [s.emailLog, s.otpCodes, s.bookings, s.sessions, s.series, s.members, s.organisers]) {
+  for (const t of [s.authSessions, s.accountLinks, s.bookings, s.sessions, s.series, s.organisers]) {
     await tx.delete(t);
   }
 
   const [admin, ana, joao, rita] = await tx
     .insert(s.organisers)
     .values([
-      { email: "admin@example.com", name: "Mindspace Admin", role: "admin", status: "approved" },
+      { email: "admin@example.com", name: "Mindspace Admin", role: "admin", status: "approved", passwordHash },
       {
         email: "ana.trainer@example.com",
         name: "Ana Costa",
         role: "trainer",
         status: "approved",
         paymentLink: "https://example.com/pay/ana",
+        passwordHash,
       },
-      { email: "joao.events@example.com", name: "João Silva", role: "events_manager", status: "approved" },
-      { email: "rita.new@example.com", name: "Rita Mendes", role: "trainer", status: "pending" },
+      { email: "joao.events@example.com", name: "João Silva", role: "events_manager", status: "approved", passwordHash },
+      // Invited, but hasn't set a password yet (shows as "invite pending" on the team page).
+      { email: "rita.new@example.com", name: "Rita Mendes", role: "trainer", status: "approved" },
     ])
     .returning();
   void admin;
   void rita;
 
-  await tx
-    .insert(s.members)
-    .values(["member1@example.com", "member2@example.com", "member3@example.com"].map((email) => ({ email })));
 
   // Weekly sunrise yoga (series + next 3 occurrences).
   const [yogaSeries] = await tx
@@ -146,7 +150,7 @@ await db.transaction(async (tx) => {
         organiserId: joao.id,
         title: "Members' Beach Sunset Circle",
         bannerUrl: "/banners/sunset-circle.jpg",
-        description: "Breathwork and a shared picnic by the sea. Members only.",
+        description: "Breathwork and a shared picnic by the sea. Members only: please don't share the link outside the club.",
         location: "Praia de Carcavelos",
         startsAt: lisbon(6, 17, 30),
         endsAt: minutes(lisbon(6, 17, 30), 120),
@@ -230,4 +234,4 @@ await db.transaction(async (tx) => {
 });
 
 await close();
-console.log("Seeded: 4 organisers, 3 members, 7 sessions, 5 bookings.");
+console.log(`Seeded: 4 organisers (demo password "${DEMO_PASSWORD}"), 7 sessions, 5 bookings.`);

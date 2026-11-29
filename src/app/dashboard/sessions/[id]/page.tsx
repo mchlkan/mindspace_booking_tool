@@ -27,10 +27,12 @@ function flashFrom(sp: Record<string, string | string[] | undefined>) {
     const n = Number(sp.created);
     return n > 1 ? `Created ${n} weekly sessions. This is the first one.` : "Session created. It's live now.";
   }
-  if (sp.saved) return "Changes saved. If the time or place changed, everyone booked is being emailed.";
+  if (sp.saved === "moved") return "Changes saved. The time or place changed: please let everyone booked know (copy their emails below).";
+  if (sp.saved) return "Changes saved.";
   if (typeof sp.cancelled === "string") {
     const n = Number(sp.cancelled);
-    return n > 1 ? `Cancelled ${n} sessions. Participants are being emailed.` : "Session cancelled. Participants are being emailed.";
+    const what = n > 1 ? `Cancelled ${n} sessions.` : "Session cancelled.";
+    return `${what} Please let everyone booked know: the app doesn't send emails.`;
   }
   return null;
 }
@@ -86,7 +88,7 @@ async function ManageSession({ id, flash }: { id: string; flash: string | null }
         {privateUrl && live && (
           <div className="rounded-xl bg-sun-300 p-3">
             <p className="text-sm font-semibold text-navy-700">
-              Private link: {s.kind === "training" ? "anyone with it can book" : "members only"}
+              Private link: anyone with it can book{s.kind === "event" ? ", so share it only in member channels" : ""}
             </p>
             <div className="mt-2 flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded-lg bg-white/70 px-2 py-1.5 text-xs">{privateUrl}</code>
@@ -126,9 +128,12 @@ function Participants({ s }: { s: ManagedSession }) {
   const inactive = s.bookings.filter((b) => !b.holding);
   return (
     <Card className="space-y-3" >
-      <h2 id="participants" className="text-lg font-bold text-navy-700">
-        Participants ({active.length})
-      </h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="participants" className="text-lg font-bold text-navy-700">
+          Participants ({active.length})
+        </h2>
+        {active.length > 0 && <CopyButton text={active.map((b) => b.email).join(", ")} label="Copy all emails" />}
+      </div>
       {active.length === 0 ? (
         <p className="text-ink-500">No bookings yet.</p>
       ) : (
@@ -150,7 +155,10 @@ function Participants({ s }: { s: ManagedSession }) {
                   )}
                 </p>
               </div>
-              {s.priceCents > 0 && <PaymentToggle s={s} b={b} />}
+              <div className="flex shrink-0 flex-col items-end gap-1.5">
+                {s.priceCents > 0 && <PaymentToggle s={s} b={b} />}
+                <CopyButton text={appUrl(`/b/${b.token}`)} label="Booking link" variant="link" />
+              </div>
             </li>
           ))}
         </ul>

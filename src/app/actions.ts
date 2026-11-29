@@ -1,20 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { after } from "next/server";
 import { bookingInput, cancelBooking, createBooking, reportPaid, type BookingFailure } from "@/lib/booking";
-import { cancelReminders, scheduleReminderIfDue, sendBookingConfirmation } from "@/lib/notifications";
-
-/** Email work runs after the response, so booking stays fast; failures are logged, not shown. */
-function afterResponse(label: string, work: () => Promise<unknown>) {
-  after(async () => {
-    try {
-      await work();
-    } catch (err) {
-      console.error(`[email] ${label} failed`, err);
-    }
-  });
-}
 
 export type BookingFormState = {
   error?: string;
@@ -72,25 +59,19 @@ export async function bookSessionAction(
     return { error: FAILURE_MESSAGES[result.reason], values };
   }
 
-  const bookingId = result.bookingId;
-  afterResponse("booking confirmation", () => sendBookingConfirmation(bookingId));
-  redirect(`/b/${result.token}`);
+  // No confirmation email: the booking page is the confirmation (see PRD-CHANGES.md).
+  redirect(`/b/${result.token}?new=1`);
 }
 
 export async function reportPaidAction(formData: FormData) {
   const token = String(formData.get("token") ?? "");
-  const bookingId = await reportPaid(token);
-  if (bookingId) afterResponse("reminder", () => scheduleReminderIfDue(bookingId));
+  await reportPaid(token);
   redirect(`/b/${token}`);
 }
 
 export async function cancelBookingAction(formData: FormData) {
   const token = String(formData.get("token") ?? "");
   const result = await cancelBooking(token);
-  if (result.ok) {
-    const bookingId = result.bookingId;
-    afterResponse("cancel reminders", () => cancelReminders([bookingId]));
-    redirect(`/b/${token}?cancelled=1`);
-  }
+  if (result.ok) redirect(`/b/${token}`);
   redirect(`/b/${token}/cancel?error=${result.reason}`);
 }

@@ -6,18 +6,21 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 import { db, schema } from "@/db";
-import { appUrl } from "@/lib/app-url";
-import { sendEmail } from "@/lib/email/transport";
-import { LoginLinkEmail } from "@/lib/email/templates/login-link";
+import { hashPassword, verifyPassword } from "@/lib/password";
 
-const { organisers, loginTokens, authSessions, emailLog } = schema;
+export { hashPassword, verifyPassword };
+
+const { organisers, accountLinks, authSessions } = schema;
 const MINUTE = 60_000;
 
 export const SESSION_COOKIE = "ms_session";
-export const LOGIN_LINK_MINUTES = 15;
 export const SESSION_DAYS = 30;
-/** Max sign-in emails per organiser per 15 minutes. */
-const LINKS_PER_WINDOW = 3;
+export const PASSWORD_MIN_LENGTH = 10;
+export const INVITE_DAYS = 7;
+export const RESET_HOURS = 24;
+/** Wrong passwords in a row before the account is locked for a while. */
+const MAX_FAILED_LOGINS = 5;
+const LOCK_MINUTES = 15;
 
 export type Organiser = {
   id: string;
@@ -29,116 +32,166 @@ export type Organiser = {
   paymentLink: string | null;
 };
 
+const organiserFields = {
+  id: organisers.id,
+  name: organisers.name,
+  email: organisers.email,
+  role: organisers.role,
+  status: organisers.status,
+  photoUrl: organisers.photoUrl,
+  paymentLink: organisers.paymentLink,
+};
+
 const newToken = () => randomBytes(32).toString("base64url");
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+const TOKEN_RE = /^[\w-]{43}$/;
+
+// A real hash to compare against for unknown emails, so a wrong email takes
+// as long as a wrong password (no hint about which emails exist).
+let dummyHash: Promise<string> | undefined;
+const getDummyHash = () => (dummyHash ??= hashPassword(randomBytes(16).toString("hex")));
+
+export function passwordProblem(password: string): string | null {
+  if (password.length < PASSWORD_MIN_LENGTH) return `Use at least ${PASSWORD_MIN_LENGTH} characters.`;
+  if (password.length > 200) return "That password is too long.";
+  return null;
+}
 
 // ---------------------------------------------------------------------------
-// Sign-in links
+// Sessions
 // ---------------------------------------------------------------------------
 
-/**
- * Emails a one-time sign-in link if the address belongs to an organiser who
- * isn't disabled. Says nothing either way, so the form can't be used to find
- * out who is an organiser.
- */
-export async function requestLoginLink(email: string, now = new Date()): Promise<void> {
+async function startSession(organiserId: string, now: Date, tx: Pick<typeof db, "insert"> = db) {
+  const sessionToken = newToken();
+  const expiresAt = new Date(now.getTime() + SESSION_DAYS * 24 * 60 * MINUTE);
+  await tx.insert(authSessions).values({ organiserId, tokenHash: hashToken(sessionToken), expiresAt, createdAt: now });
+  return { sessionToken, expiresAt };
+}
+
+export type SignInResult =
+  | { ok: true; sessionToken: string; expiresAt: Date }
+  | { ok: false; reason: "invalid" | "locked" };
+
+/** Email + password sign-in, with a short lock after repeated wrong passwords. */
+export async function signInWithPassword(email: string, password: string, now = new Date()): Promise<SignInResult> {
   const [org] = await db
-    .select({ id: organisers.id, name: organisers.name, email: organisers.email, status: organisers.status })
+    .select({
+      id: organisers.id,
+      status: organisers.status,
+      passwordHash: organisers.passwordHash,
+      failedLogins: organisers.failedLogins,
+      lockedUntil: organisers.lockedUntil,
+    })
     .from(organisers)
     .where(sql`lower(${organisers.email}) = ${email.trim().toLowerCase()}`);
-  if (!org || org.status === "disabled") return;
 
-  const [{ recent }] = await db
-    .select({ recent: sql<number>`count(*)`.mapWith(Number) })
-    .from(loginTokens)
-    .where(and(eq(loginTokens.organiserId, org.id), gt(loginTokens.createdAt, new Date(now.getTime() - 15 * MINUTE))));
-  if (recent >= LINKS_PER_WINDOW) return;
+  if (!org || !org.passwordHash || org.status !== "approved") {
+    await verifyPassword(password, await getDummyHash());
+    return { ok: false, reason: "invalid" };
+  }
+  if (org.lockedUntil && org.lockedUntil > now) return { ok: false, reason: "locked" };
 
-  const token = newToken();
-  await db.insert(loginTokens).values({
-    organiserId: org.id,
-    tokenHash: hashToken(token),
-    expiresAt: new Date(now.getTime() + LOGIN_LINK_MINUTES * MINUTE),
-    createdAt: now,
-  });
+  if (!(await verifyPassword(password, org.passwordHash))) {
+    const failed = org.failedLogins + 1;
+    const lock = failed >= MAX_FAILED_LOGINS;
+    await db
+      .update(organisers)
+      .set({ failedLogins: lock ? 0 : failed, lockedUntil: lock ? new Date(now.getTime() + LOCK_MINUTES * MINUTE) : null })
+      .where(eq(organisers.id, org.id));
+    return { ok: false, reason: lock ? "locked" : "invalid" };
+  }
 
-  const { id } = await sendEmail({
-    to: org.email,
-    subject: "Your Mindspace sign-in link",
-    react: LoginLinkEmail({
-      firstName: org.name.split(/\s+/)[0],
-      url: appUrl(`/auth/verify?token=${token}`),
-      minutes: LOGIN_LINK_MINUTES,
-    }),
-  });
-  await db.insert(emailLog).values({ type: "login_link", toEmail: org.email, resendId: id });
-}
-
-/** Who a (still valid, unused) sign-in link is for, without using it up. */
-export async function peekLoginToken(token: string, now = new Date()) {
-  if (!/^[\w-]{43}$/.test(token)) return null;
-  const [row] = await db
-    .select({ name: organisers.name, email: organisers.email })
-    .from(loginTokens)
-    .innerJoin(organisers, eq(organisers.id, loginTokens.organiserId))
-    .where(and(eq(loginTokens.tokenHash, hashToken(token)), isNull(loginTokens.usedAt), gt(loginTokens.expiresAt, now)));
-  return row ?? null;
-}
-
-/**
- * Uses up a sign-in link and starts a login session.
- * Returns the session token for the cookie, or null if the link is invalid,
- * expired or already used.
- */
-export async function consumeLoginToken(token: string, now = new Date()) {
-  if (!/^[\w-]{43}$/.test(token)) return null;
-  return db.transaction(async (tx) => {
-    const [used] = await tx
-      .update(loginTokens)
-      .set({ usedAt: now })
-      .where(
-        and(eq(loginTokens.tokenHash, hashToken(token)), isNull(loginTokens.usedAt), gt(loginTokens.expiresAt, now)),
-      )
-      .returning({ organiserId: loginTokens.organiserId });
-    if (!used) return null;
-
-    const [org] = await tx.select({ status: organisers.status }).from(organisers).where(eq(organisers.id, used.organiserId));
-    if (!org || org.status === "disabled") return null;
-
-    const sessionToken = newToken();
-    const expiresAt = new Date(now.getTime() + SESSION_DAYS * 24 * 60 * MINUTE);
-    await tx.insert(authSessions).values({
-      organiserId: used.organiserId,
-      tokenHash: hashToken(sessionToken),
-      expiresAt,
-      createdAt: now,
-    });
-    return { sessionToken, expiresAt };
-  });
+  await db.update(organisers).set({ failedLogins: 0, lockedUntil: null }).where(eq(organisers.id, org.id));
+  return { ok: true, ...(await startSession(org.id, now)) };
 }
 
 /** The organiser a session token belongs to, if the session is still valid. */
 export async function organiserForSessionToken(token: string, now = new Date()): Promise<Organiser | null> {
-  if (!/^[\w-]{43}$/.test(token)) return null;
+  if (!TOKEN_RE.test(token)) return null;
   const [row] = await db
-    .select({
-      id: organisers.id,
-      name: organisers.name,
-      email: organisers.email,
-      role: organisers.role,
-      status: organisers.status,
-      photoUrl: organisers.photoUrl,
-      paymentLink: organisers.paymentLink,
-    })
+    .select(organiserFields)
     .from(authSessions)
     .innerJoin(organisers, eq(organisers.id, authSessions.organiserId))
     .where(and(eq(authSessions.tokenHash, hashToken(token)), gt(authSessions.expiresAt, now)));
-  if (!row || row.status === "disabled") return null;
+  if (!row || row.status !== "approved") return null;
   return row;
 }
 
 export async function deleteSession(token: string) {
   await db.delete(authSessions).where(eq(authSessions.tokenHash, hashToken(token)));
+}
+
+// ---------------------------------------------------------------------------
+// One-time invite / reset links (created by the admin, shared by chat)
+// ---------------------------------------------------------------------------
+
+/**
+ * Creates a fresh invite (7 days) or reset (24 h) link for an organiser.
+ * Any older unused link for them stops working.
+ */
+export async function createAccountLink(organiserId: string, purpose: "invite" | "reset", now = new Date()) {
+  const token = newToken();
+  const ttl = purpose === "invite" ? INVITE_DAYS * 24 * 60 * MINUTE : RESET_HOURS * 60 * MINUTE;
+  await db.transaction(async (tx) => {
+    await tx
+      .update(accountLinks)
+      .set({ usedAt: now })
+      .where(and(eq(accountLinks.organiserId, organiserId), isNull(accountLinks.usedAt)));
+    await tx.insert(accountLinks).values({
+      organiserId,
+      purpose,
+      tokenHash: hashToken(token),
+      expiresAt: new Date(now.getTime() + ttl),
+      createdAt: now,
+    });
+  });
+  return { token, path: `/set-password/${token}` };
+}
+
+/** Who a valid, unused link is for (without using it up). */
+export async function peekAccountLink(token: string, now = new Date()) {
+  if (!TOKEN_RE.test(token)) return null;
+  const [row] = await db
+    .select({ name: organisers.name, email: organisers.email, purpose: accountLinks.purpose, status: organisers.status })
+    .from(accountLinks)
+    .innerJoin(organisers, eq(organisers.id, accountLinks.organiserId))
+    .where(and(eq(accountLinks.tokenHash, hashToken(token)), isNull(accountLinks.usedAt), gt(accountLinks.expiresAt, now)));
+  return row && row.status === "approved" ? row : null;
+}
+
+/**
+ * Sets the organiser's password from a one-time link, signs out their other
+ * devices, and signs them in here. Null if the link is invalid or used.
+ */
+export async function setPasswordWithLink(token: string, password: string, now = new Date()) {
+  if (!TOKEN_RE.test(token) || passwordProblem(password)) return null;
+  const passwordHash = await hashPassword(password);
+  return db.transaction(async (tx) => {
+    const [link] = await tx
+      .update(accountLinks)
+      .set({ usedAt: now })
+      .where(and(eq(accountLinks.tokenHash, hashToken(token)), isNull(accountLinks.usedAt), gt(accountLinks.expiresAt, now)))
+      .returning({ organiserId: accountLinks.organiserId });
+    if (!link) return null;
+    const [org] = await tx
+      .update(organisers)
+      .set({ passwordHash, failedLogins: 0, lockedUntil: null })
+      .where(and(eq(organisers.id, link.organiserId), eq(organisers.status, "approved")))
+      .returning({ id: organisers.id });
+    if (!org) return null;
+    await tx.delete(authSessions).where(eq(authSessions.organiserId, org.id));
+    return startSession(org.id, now, tx);
+  });
+}
+
+/** Signed-in organiser changes their own password. */
+export async function changePassword(me: Organiser, current: string, next: string) {
+  const [row] = await db.select({ hash: organisers.passwordHash }).from(organisers).where(eq(organisers.id, me.id));
+  if (!row?.hash || !(await verifyPassword(current, row.hash))) return { ok: false as const, field: "currentPassword", message: "That's not your current password." };
+  const problem = passwordProblem(next);
+  if (problem) return { ok: false as const, field: "newPassword", message: problem };
+  await db.update(organisers).set({ passwordHash: await hashPassword(next) }).where(eq(organisers.id, me.id));
+  return { ok: true as const };
 }
 
 // ---------------------------------------------------------------------------
@@ -166,14 +219,17 @@ export const getCurrentOrganiser = cache(async (): Promise<Organiser | null> => 
   return token ? organiserForSessionToken(token) : null;
 });
 
-/**
- * For organiser pages and actions. Not signed in → /login.
- * Signed in but not approved yet → /dashboard/pending (unless allowPending).
- */
-export async function requireOrganiser(opts: { allowPending?: boolean } = {}): Promise<Organiser> {
+/** For organiser pages and actions. Not signed in → /login. */
+export async function requireOrganiser(): Promise<Organiser> {
   const me = await getCurrentOrganiser();
   if (!me) redirect("/login");
-  if (me.status !== "approved" && !opts.allowPending) redirect("/dashboard/pending");
+  return me;
+}
+
+/** For admin-only pages and actions. */
+export async function requireAdmin(): Promise<Organiser> {
+  const me = await requireOrganiser();
+  if (me.role !== "admin") redirect("/dashboard");
   return me;
 }
 

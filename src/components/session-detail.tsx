@@ -55,14 +55,6 @@ function BookingSection({ session }: { session: SessionDetail }) {
   if (session.started) {
     return <Notice>This session has already started, so booking is closed.</Notice>;
   }
-  if (session.visibility === "private" && session.kind === "event") {
-    return (
-      <Notice>
-        This is a members-only event. Booking with member email verification opens soon. Ask the organiser if you
-        have questions.
-      </Notice>
-    );
-  }
   if (session.spotsLeft === 0) {
     return (
       <div className="space-y-2">

@@ -2,10 +2,10 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { after } from "next/server";
 import { z } from "zod";
-import { requireOrganiser } from "@/lib/auth";
-import { notifySessionChanged, notifySessionsCancelled, scheduleReminderIfDue } from "@/lib/notifications";
+import { changePassword, requireAdmin, requireOrganiser } from "@/lib/auth";
+import { appUrl } from "@/lib/app-url";
+import { inviteOrganiser, inviteSchema, newAccessLink, setOrganiserDisabled } from "@/lib/team";
 import { cancelSessions, createSessions, setPaymentStatus, updateProfile, updateSession } from "@/lib/organiser";
 import { fieldErrors, readSessionForm, repeatFields, sessionFields } from "@/lib/session-input";
 import { saveImage, UploadError } from "@/lib/uploads";
@@ -18,17 +18,10 @@ export type FormState = {
   fieldErrors?: Record<string, string>;
   values?: Record<string, string | boolean>;
   saved?: boolean;
+  /** A one-time link to show the admin (invite / reset). */
+  link?: string;
+  linkFor?: string;
 };
-
-function afterResponse(label: string, work: () => Promise<unknown>) {
-  after(async () => {
-    try {
-      await work();
-    } catch (err) {
-      console.error(`[dashboard] ${label} failed`, err);
-    }
-  });
-}
 
 async function bannerFrom(fd: FormData): Promise<{ url?: string | null; error?: string }> {
   try {
@@ -84,11 +77,8 @@ export async function updateSessionAction(_prev: FormState, fd: FormData): Promi
   if (!result.ok) {
     return result.field ? { fieldErrors: { [result.field]: result.message }, values } : { error: result.message, values };
   }
-  if (result.timeChanged || result.locationChanged) {
-    const previous = result.previous;
-    afterResponse("change notice", () => notifySessionChanged(id, previous));
-  }
-  redirect(`/dashboard/sessions/${id}?saved=1`);
+  // No emails: the page reminds the organiser to tell participants about changes.
+  redirect(`/dashboard/sessions/${id}?saved=${result.timeChanged || result.locationChanged ? "moved" : "1"}`);
 }
 
 export async function cancelSessionAction(fd: FormData) {
@@ -97,19 +87,14 @@ export async function cancelSessionAction(fd: FormData) {
   const scope = fd.get("scope") === "following" ? "following" : "one";
   const result = await cancelSessions(me, id, scope);
   if (!result.ok) redirect(`/dashboard/sessions/${id}/cancel?error=${encodeURIComponent(result.message)}`);
-  const ids = result.ids;
-  afterResponse("cancellation notice", () => notifySessionsCancelled(ids));
-  redirect(`/dashboard/sessions/${id}?cancelled=${ids.length}`);
+  redirect(`/dashboard/sessions/${id}?cancelled=${result.ids.length}`);
 }
 
 export async function setPaymentStatusAction(fd: FormData) {
   const me = await requireOrganiser();
   const bookingId = String(fd.get("bookingId") ?? "");
   const to = fd.get("to") === "paid" ? "paid" : "unpaid";
-  const result = await setPaymentStatus(me, bookingId, to);
-  if (result.ok && result.becameConfirmed) {
-    afterResponse("reminder", () => scheduleReminderIfDue(bookingId));
-  }
+  await setPaymentStatus(me, bookingId, to);
   // Stay on the page (keeps the scroll position) and re-render it with fresh data.
   refresh();
 }
@@ -129,7 +114,7 @@ const profileSchema = z.object({
 });
 
 export async function updateProfileAction(_prev: FormState, fd: FormData): Promise<FormState> {
-  const me = await requireOrganiser({ allowPending: true });
+  const me = await requireOrganiser();
   const values = { name: String(fd.get("name") ?? ""), paymentLink: String(fd.get("paymentLink") ?? "") };
   const parsed = profileSchema.safeParse(values);
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error), values };
@@ -143,4 +128,43 @@ export async function updateProfileAction(_prev: FormState, fd: FormData): Promi
   }
   await updateProfile(me, { ...parsed.data, photoUrl });
   return { saved: true, values };
+}
+
+export async function changePasswordAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const me = await requireOrganiser();
+  const next = String(fd.get("newPassword") ?? "");
+  if (next !== String(fd.get("confirm") ?? "")) return { fieldErrors: { confirm: "The two passwords don't match." } };
+  const result = await changePassword(me, String(fd.get("currentPassword") ?? ""), next);
+  if (!result.ok) return { fieldErrors: { [result.field]: result.message } };
+  return { saved: true };
+}
+
+// ---------------------------------------------------------------------------
+// Team (admins): invite organisers, give out reset links, disable accounts
+// ---------------------------------------------------------------------------
+
+export async function inviteOrganiserAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const values = { name: String(fd.get("name") ?? ""), email: String(fd.get("email") ?? ""), role: String(fd.get("role") ?? "") };
+  const parsed = inviteSchema.safeParse(values);
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error), values };
+  const result = await inviteOrganiser(admin, parsed.data);
+  if (!result.ok) {
+    return result.field ? { fieldErrors: { [result.field]: result.message }, values } : { error: result.message, values };
+  }
+  refresh();
+  return { link: appUrl(result.path), linkFor: parsed.data.name };
+}
+
+export async function newAccessLinkAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const link = await newAccessLink(admin, String(fd.get("organiserId") ?? ""));
+  if (!link) return { error: "Couldn't create a link for this person." };
+  return { link: appUrl(link.path) };
+}
+
+export async function setDisabledAction(fd: FormData) {
+  const admin = await requireAdmin();
+  await setOrganiserDisabled(admin, String(fd.get("organiserId") ?? ""), fd.get("disabled") === "true");
+  refresh();
 }

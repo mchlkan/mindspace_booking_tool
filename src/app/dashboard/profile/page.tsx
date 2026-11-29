@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { ProfileForm } from "@/components/profile-form";
+import { ChangePasswordForm, ProfileForm } from "@/components/profile-form";
 import { Card } from "@/components/ui";
 import { requireOrganiser } from "@/lib/auth";
 
@@ -17,14 +17,20 @@ export default function ProfilePage() {
 
 async function Profile() {
   await connection();
-  const me = await requireOrganiser({ allowPending: true });
+  const me = await requireOrganiser();
   return (
-    <Card>
-      <ProfileForm
-        email={me.email}
-        role={me.role}
-        defaults={{ name: me.name, paymentLink: me.paymentLink ?? "", photoUrl: me.photoUrl }}
-      />
-    </Card>
+    <div className="space-y-4">
+      <Card>
+        <ProfileForm
+          email={me.email}
+          role={me.role}
+          defaults={{ name: me.name, paymentLink: me.paymentLink ?? "", photoUrl: me.photoUrl }}
+        />
+      </Card>
+      <Card className="space-y-4">
+        <h2 className="text-lg font-bold text-navy-700">Change password</h2>
+        <ChangePasswordForm email={me.email} />
+      </Card>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { CalendarPlus, CircleCheck, Clock3, ExternalLink, Hourglass, XCircle } from "lucide-react";
+import { Bookmark, CalendarPlus, CircleCheck, Clock3, ExternalLink, Hourglass, XCircle } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,6 +8,7 @@ import { reportPaidAction } from "@/app/actions";
 import { SessionFacts } from "@/components/session-facts";
 import { SiteHeader } from "@/components/site-header";
 import { getBookingByToken, type BookingView } from "@/lib/booking";
+import { CLUB_CONTACT_EMAIL } from "@/lib/club";
 import { formatDay, formatPrice, formatTime } from "@/lib/format";
 
 // The URL contains a secret token: keep it out of search engines and referrers.
@@ -17,14 +18,14 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-export default function BookingPage({ params }: PageProps<"/b/[token]">) {
+export default function BookingPage({ params, searchParams }: PageProps<"/b/[token]">) {
   return (
     <>
       <SiteHeader />
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-6 pb-16">
         <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-cream-50 ring-1 ring-sand-200" />}>
-          {params.then(({ token }) => (
-            <BookingDetails token={token} />
+          {Promise.all([params, searchParams]).then(([{ token }, sp]) => (
+            <BookingDetails token={token} justBooked={sp.new === "1"} />
           ))}
         </Suspense>
       </main>
@@ -34,7 +35,7 @@ export default function BookingPage({ params }: PageProps<"/b/[token]">) {
 
 const iconProps = { strokeWidth: 1.25, "aria-hidden": true } as const;
 
-async function BookingDetails({ token }: { token: string }) {
+async function BookingDetails({ token, justBooked }: { token: string; justBooked: boolean }) {
   await connection();
   const booking = await getBookingByToken(token);
   if (!booking) notFound();
@@ -43,6 +44,15 @@ async function BookingDetails({ token }: { token: string }) {
   return (
     <div className="space-y-4">
       <StatusBanner booking={booking} />
+      {justBooked && isActive && (
+        <p role="note" className="flex gap-3 rounded-2xl bg-sun-300 p-4 text-[15px] text-navy-700">
+          <Bookmark className="mt-0.5 size-5 shrink-0" {...iconProps} />
+          <span>
+            <strong>Save this page.</strong> It&apos;s your booking confirmation: we don&apos;t send emails. Bookmark it
+            or tap &ldquo;Add to calendar&rdquo; below (the event links back here). You&apos;ll need it to pay or cancel.
+          </span>
+        </p>
+      )}
 
       <article className="space-y-4 rounded-2xl bg-cream-50 p-5 shadow-sm ring-1 ring-sand-200">
         <div className="flex items-start justify-between gap-3">
@@ -114,12 +124,11 @@ function ManageBooking({ booking, token }: { booking: BookingView; token: string
       ) : (
         <p className="text-sm text-ink-500">
           Online cancellation closed {booking.cancelCutoffHours} h before the session. If you can&apos;t make it, please
-          reply to your confirmation email.
+          let {booking.organiserName} or the club ({CLUB_CONTACT_EMAIL}) know.
         </p>
       )}
       <p className="text-sm text-ink-500">
-        We&apos;ve emailed your confirmation and calendar invite to {booking.email}. Bookmark this page to come back to
-        your booking.
+        If anything changes, {booking.organiserName} will let you know. This page always shows the latest details.
       </p>
     </section>
   );

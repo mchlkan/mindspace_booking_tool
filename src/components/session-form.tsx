@@ -188,7 +188,7 @@ export function SessionForm({ mode, action, defaults, kinds, hasPaymentLink, min
             value="private"
             defaultChecked={v.visibility === "private"}
             title="Private link"
-            hint={isTraining ? "Not listed. Anyone with the link can book." : "Not listed. Only club members can book, after verifying their email."}
+            hint={isTraining ? "Not listed. Anyone with the link can book." : "Not listed. Anyone with the link can book, so share it only in member channels."}
           />
         </div>
         {text("cancelCutoffHours", "Participants can cancel until … hours before", { type: "number", inputMode: "numeric", min: 0, max: 168 })}
@@ -210,7 +210,7 @@ export function SessionForm({ mode, action, defaults, kinds, hasPaymentLink, min
         {pending ? "Saving…" : mode === "create" ? (repeat ? "Create weekly sessions" : "Create session") : "Save changes"}
       </button>
       {mode === "edit" && (
-        <p className="text-center text-sm text-ink-500">If you change the time or place, everyone booked gets an email.</p>
+        <p className="text-center text-sm text-ink-500">Changing the time or place? Let everyone booked know: the app doesn&apos;t send emails.</p>
       )}
     </form>
   );

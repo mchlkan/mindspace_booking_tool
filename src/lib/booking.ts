@@ -76,12 +76,9 @@ export async function createBooking(input: BookingInput): Promise<BookingResult>
         .for("update", { of: sessions });
 
       if (!session || session.status !== "published") return fail("not_found");
-      // Private: only via its own link. Private trainings: anyone with the link.
-      // Private events (members only) open in Phase 5, with email verification.
-      if (
-        session.visibility === "private" &&
-        (session.kind !== "training" || !input.privateSlug || input.privateSlug !== session.privateSlug)
-      ) {
+      // Private sessions (classes and events): anyone with the secret link.
+      // See PRD-CHANGES.md: no member verification without email.
+      if (session.visibility === "private" && (!input.privateSlug || input.privateSlug !== session.privateSlug)) {
         return fail("not_found");
       }
       const now = new Date();

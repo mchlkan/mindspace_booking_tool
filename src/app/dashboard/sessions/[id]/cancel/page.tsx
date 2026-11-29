@@ -33,7 +33,7 @@ async function CancelSession({ id, error }: { id: string; error?: string }) {
       {error && <Alert>{error}</Alert>}
       <p className="text-ink-700">
         {s.spotsTaken > 0
-          ? `${s.spotsTaken} ${s.spotsTaken === 1 ? "person is" : "people are"} booked. They'll get an email that it's cancelled, with a calendar update. If anyone already paid, refunds are up to you, outside the app.`
+          ? `${s.spotsTaken} ${s.spotsTaken === 1 ? "person is" : "people are"} booked. The app doesn't email them, so please let them know yourself (their emails are on the session page). Their booking page will show the session as cancelled. If anyone already paid, refunds are up to you, outside the app.`
           : "Nobody is booked yet."}
       </p>
       <form action={cancelSessionAction} className="space-y-3">
@@ -53,7 +53,7 @@ async function CancelSession({ id, error }: { id: string; error?: string }) {
           </fieldset>
         )}
         <button type="submit" className="w-full rounded-full bg-error px-6 py-3.5 font-semibold text-white hover:brightness-110">
-          Yes, cancel and notify participants
+          Yes, cancel this session
         </button>
       </form>
       <Link href={`/dashboard/sessions/${id}`} className={`w-full ${ghostButtonClass}`}>
