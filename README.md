@@ -8,16 +8,9 @@ Mobile-first booking app for the Mindspace student club: classes and events, boo
 
 No accounts or Docker needed. Without `DATABASE_URL`, the app uses an embedded Postgres (PGlite) stored in `./.pglite`.
 
-Node is pinned with conda so everyone uses the same version (Node 26). Once:
+Needs Node.js 20.9 or newer.
 
 ```bash
-conda env create -f environment.yml
-```
-
-Then in each terminal:
-
-```bash
-conda activate mindspace
 npm install
 npm run db:reset   # create the local database and load demo data
 npm run dev        # http://localhost:3000
