@@ -18,7 +18,7 @@ export default function SetPasswordPage({ params }: PageProps<"/set-password/[to
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto w-full max-w-md flex-1 px-4 pt-8 pb-16">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-md flex-1 px-4 pt-8 pb-16">
         <Suspense fallback={<Card className="h-72 animate-pulse">{null}</Card>}>
           {params.then(({ token }) => (
             <SetPassword token={token} />

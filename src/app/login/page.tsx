@@ -9,7 +9,7 @@ export default function LoginPage() {
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto w-full max-w-md flex-1 px-4 pt-8 pb-16">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-md flex-1 px-4 pt-8 pb-16">
         <Card className="space-y-5">
           <div>
             <h1 className="font-brand text-2xl font-extrabold text-navy-700">Organiser sign in</h1>

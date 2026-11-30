@@ -43,6 +43,13 @@
       "when": 1795946675906,
       "tag": "0005_clear_umar",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796076314262,
+      "tag": "0006_absurd_phalanx",
+      "breakpoints": true
     }
   ]
 }

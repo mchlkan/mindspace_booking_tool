@@ -22,7 +22,7 @@ export default function BookingPage({ params, searchParams }: PageProps<"/b/[tok
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-6 pb-16">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 px-4 pt-6 pb-16">
         <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-cream-50 ring-1 ring-sand-200" />}>
           {Promise.all([params, searchParams]).then(([{ token }, sp]) => (
             <BookingDetails token={token} justBooked={sp.new === "1"} />

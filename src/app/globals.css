@@ -47,3 +47,19 @@ body {
   color: var(--color-ink-900);
   font-family: var(--font-sans);
 }
+
+/* Respect "reduce motion" (skeleton pulses, transitions). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Skip-link target: focusable, but no outline around the whole page. */
+main:focus {
+  outline: none;
+}

@@ -10,6 +10,7 @@ import { Alert, Card, ghostButtonClass } from "@/components/ui";
 import { appUrl } from "@/lib/app-url";
 import { requireOrganiser } from "@/lib/auth";
 import { formatDay, formatPrice, formatTime } from "@/lib/format";
+import { tidyUp } from "@/lib/housekeeping";
 import { getManagedSession, type ManagedSession } from "@/lib/organiser";
 
 export default function ManageSessionPage({ params, searchParams }: PageProps<"/dashboard/sessions/[id]">) {
@@ -42,6 +43,7 @@ const icon = { strokeWidth: 1.25, "aria-hidden": true } as const;
 async function ManageSession({ id, flash }: { id: string; flash: string | null }) {
   await connection();
   const me = await requireOrganiser();
+  await tidyUp();
   const s = await getManagedSession(me, id);
   if (!s) notFound();
 
@@ -79,11 +81,21 @@ async function ManageSession({ id, flash }: { id: string; flash: string | null }
         </div>
         <SessionFacts startsAt={s.startsAt} endsAt={s.endsAt} location={s.location} host={me.role === "admin" ? s.organiserName : undefined} />
 
-        <dl className="grid grid-cols-3 gap-2 text-center">
+        <dl className={`grid gap-2 text-center ${s.priceCents ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2"}`}>
           <Stat label="Booked" value={`${s.spotsTaken}/${s.spotLimit}`} />
           {s.kind === "training" && s.matLimit > 0 ? <Stat label="Mats" value={`${s.matsTaken}/${s.matLimit}`} /> : <Stat label="Mats" value="–" />}
-          <Stat label="Unpaid" value={s.priceCents ? String(s.unpaid) : "–"} />
+          {s.priceCents > 0 && (
+            <>
+              <Stat label="Unpaid" value={String(s.unpaid)} />
+              <Stat label="Says paid" value={String(s.saysPaid)} highlight={s.saysPaid > 0} />
+            </>
+          )}
         </dl>
+        {s.saysPaid > 0 && (
+          <p className="text-sm text-ink-500">
+            &ldquo;Says paid&rdquo; means they tapped &ldquo;I&apos;ve paid&rdquo;. Check your Revolut/PayPal, then tap Mark paid.
+          </p>
+        )}
 
         {privateUrl && live && (
           <div className="rounded-xl bg-sun-300 p-3">
@@ -114,9 +126,9 @@ async function ManageSession({ id, flash }: { id: string; flash: string | null }
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
   return (
-    <div className="rounded-xl bg-cream-100 py-2">
+    <div className={`rounded-xl py-2 ${highlight ? "bg-sun-300" : "bg-cream-100"}`}>
       <dt className="text-xs font-semibold tracking-wide text-ink-500 uppercase">{label}</dt>
       <dd className="text-lg font-bold text-navy-700">{value}</dd>
     </div>

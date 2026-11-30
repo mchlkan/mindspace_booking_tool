@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useId, useState } from "react";
 import { bookSessionAction, type BookingFormState } from "@/app/actions";
 import { ErrorText, Field, inputClass } from "@/components/ui";
@@ -158,7 +159,10 @@ export function BookingForm(props: Props) {
           />
           <span className="text-sm text-ink-500">
             I agree that Mindspace stores my name and email to manage this booking. They&apos;re
-            deleted 12 months after my last booking.
+            deleted 12 months after my last session.{" "}
+            <Link href="/privacy" target="_blank" className="font-semibold text-navy-500 underline underline-offset-4">
+              Privacy
+            </Link>
           </span>
         </label>
         {fe.consent && <ErrorText id={`${id}-consent-err`}>{fe.consent}</ErrorText>}

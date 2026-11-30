@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { bookingInput, cancelBooking, createBooking, reportPaid, type BookingFailure } from "@/lib/booking";
+import { allowAttempt, visitorIp } from "@/lib/rate-limit";
 
 export type BookingFormState = {
   error?: string;
@@ -49,6 +50,10 @@ export async function bookSessionAction(
       fieldErrors[key] ??= issue.message;
     }
     return { fieldErrors, values };
+  }
+
+  if (!(await allowAttempt("booking", await visitorIp()))) {
+    return { error: "Too many bookings from this device in a short time. Please wait a few minutes and try again.", values };
   }
 
   const result = await createBooking(parsed.data);

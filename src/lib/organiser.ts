@@ -106,7 +106,8 @@ export async function createSessions(
 
 /** Sessions on the dashboard: from two weeks ago onwards. Admins see all. */
 export async function listDashboardSessions(me: Organiser, now = new Date()) {
-  const unpaidSql = sql<number>`count(${bookings.id}) filter (where ${holdsSpot} and ${sessions.priceCents} > 0 and ${bookings.paymentStatus} <> 'paid')`.mapWith(Number);
+  const payments = (status: "unpaid" | "reported_paid") =>
+    sql<number>`count(${bookings.id}) filter (where ${holdsSpot} and ${sessions.priceCents} > 0 and ${bookings.paymentStatus} = ${status})`.mapWith(Number);
   const rows = await db
     .select({
       id: sessions.id,
@@ -124,7 +125,9 @@ export async function listDashboardSessions(me: Organiser, now = new Date()) {
       organiserName: sql<string>`${organisers.name} || case when ${organisers.status} = 'deleted' then ' (former)' else '' end`,
       spotsTaken: spotsTakenSql,
       matsTaken: matsTakenSql,
-      unpaid: unpaidSql,
+      unpaid: payments("unpaid"),
+      /** Participant tapped "I've paid": the organiser still has to check. */
+      saysPaid: payments("reported_paid"),
     })
     .from(sessions)
     .innerJoin(organisers, eq(organisers.id, sessions.organiserId))
@@ -200,7 +203,8 @@ export async function getManagedSession(me: Organiser, id: string) {
     bookings: list,
     spotsTaken: active.length,
     matsTaken: active.filter((b) => b.matRequested).length,
-    unpaid: s.priceCents > 0 ? active.filter((b) => b.paymentStatus !== "paid").length : 0,
+    unpaid: s.priceCents > 0 ? active.filter((b) => b.paymentStatus === "unpaid").length : 0,
+    saysPaid: s.priceCents > 0 ? active.filter((b) => b.paymentStatus === "reported_paid").length : 0,
   };
 }
 

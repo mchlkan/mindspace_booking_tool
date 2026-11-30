@@ -16,7 +16,7 @@ export default function PrivateSessionPage({ params }: PageProps<"/s/[slug]">) {
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-4 pb-16">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 px-4 pt-4 pb-16">
         <Suspense fallback={<DetailSkeleton />}>
           {params.then(({ slug }) => (
             <PrivateSession slug={slug} />

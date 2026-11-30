@@ -54,9 +54,13 @@ The dashboard lets organisers create one-off or weekly sessions, see bookings, m
 
 Image uploads use Vercel Blob in production; locally they're saved to `./.uploads`.
 
+Earnings (`/dashboard/earnings`): paid, "says paid" and unpaid amounts per month; admins also see every organiser (including deleted ones, marked "former").
+
 ## Participants
 
 No account and no email. After booking, the **booking page** (`/b/…`) is the confirmation: details, payment link and "I've paid", **Add to calendar**, and cancel (until 24 h before). Participants are asked to bookmark it. Private sessions (classes and events) are booked through their secret link (`/s/…`).
+
+Privacy (`/privacy`): names and emails are removed automatically 12 months after a person's last session; bookings, amounts and payment status stay for the earnings overview. Booking (30 per 10 min) and sign-in (10 per 15 min) are rate-limited per IP address (stored only as a hash).
 
 ## Brand
 

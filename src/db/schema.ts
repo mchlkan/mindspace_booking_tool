@@ -125,7 +125,7 @@ export const sessions = pgTable(
     matLimit: integer().notNull().default(0), // trainings only
     priceCents: integer().notNull().default(0), // EUR
     acceptsCash: boolean().notNull().default(true),
-    acceptsLink: boolean().notNull().default(false), // trainings only
+    acceptsLink: boolean().notNull().default(false),
     visibility: sessionVisibility().notNull().default("public"),
     /** Unguessable URL slug for private sessions (nanoid, 21 chars). */
     privateSlug: text().unique(),
@@ -173,6 +173,8 @@ export const bookings = pgTable(
     consentAt: timestamp({ withTimezone: true }).notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     cancelledAt: timestamp({ withTimezone: true }),
+    /** Name and email removed (GDPR: 12 months after the person's last session). */
+    anonymisedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
     index("bookings_session_idx").on(t.sessionId),
@@ -222,3 +224,17 @@ export const authSessions = pgTable(
   },
   (t) => [index("auth_sessions_organiser_idx").on(t.organiserId)],
 );
+
+// ---------------------------------------------------------------------------
+// Abuse protection
+// ---------------------------------------------------------------------------
+
+/**
+ * Fixed-window counters for rate limiting (booking, sign-in). The key holds a
+ * hash of the visitor's IP address, never the address itself.
+ */
+export const rateLimits = pgTable("rate_limits", {
+  key: text().primaryKey(),
+  windowStart: timestamp({ withTimezone: true }).notNull(),
+  count: integer().notNull(),
+});

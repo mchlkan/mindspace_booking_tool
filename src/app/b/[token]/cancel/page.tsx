@@ -31,7 +31,7 @@ export default function CancelPage({ params, searchParams }: PageProps<"/b/[toke
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-6 pb-16">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 px-4 pt-6 pb-16">
         <Suspense fallback={<div className="h-72 animate-pulse rounded-2xl bg-cream-50 ring-1 ring-sand-200" />}>
           {Promise.all([params, searchParams]).then(([{ token }, sp]) => (
             <CancelConfirm token={token} error={typeof sp.error === "string" ? sp.error : undefined} />

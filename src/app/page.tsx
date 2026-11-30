@@ -23,15 +23,18 @@ export default function Home() {
         </div>
       </header>
 
-      <main className="mx-auto -mt-4 w-full max-w-2xl flex-1 px-4 pb-16">
+      <main id="main" tabIndex={-1} className="mx-auto -mt-4 w-full max-w-2xl flex-1 px-4 pb-16">
         <Suspense fallback={<SessionsSkeleton />}>
           <UpcomingSessions />
         </Suspense>
       </main>
 
-      <footer className="space-y-1 px-4 py-8 text-center text-sm text-stone-500">
+      <footer className="space-y-1 px-4 py-8 text-center text-sm text-ink-500">
         <p>@nova_mindspace</p>
-        <p>
+        <p className="flex justify-center gap-4">
+          <Link href="/privacy" className="underline underline-offset-4 hover:text-navy-500">
+            Privacy
+          </Link>
           <Link href="/login" className="underline underline-offset-4 hover:text-navy-500">
             Organiser sign in
           </Link>

@@ -40,7 +40,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${leagueSpartan.variable} ${openSauce.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <a
+          href="#main"
+          className="sr-only z-50 rounded-full bg-sun-500 px-4 py-2 font-semibold text-navy-700 focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+        >
+          Skip to content
+        </a>
+        {children}
+      </body>
     </html>
   );
 }

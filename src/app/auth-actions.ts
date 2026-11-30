@@ -11,6 +11,9 @@ import {
   setSessionCookie,
   signInWithPassword,
 } from "@/lib/auth";
+import { allowAttempt, visitorIp } from "@/lib/rate-limit";
+
+const SLOW_DOWN = "Too many attempts from this device. Please wait 15 minutes and try again.";
 
 export type AuthFormState = {
   error?: string;
@@ -30,6 +33,8 @@ export async function signInAction(_prev: AuthFormState, formData: FormData): Pr
       values: { email },
     };
   }
+
+  if (!(await allowAttempt("signIn", await visitorIp()))) return { error: SLOW_DOWN, values: { email } };
 
   const result = await signInWithPassword(email, password);
   if (!result.ok) {
@@ -52,6 +57,8 @@ export async function setPasswordAction(_prev: AuthFormState, formData: FormData
   const problem = passwordProblem(password);
   if (problem) return { fieldErrors: { password: problem } };
   if (password !== confirm) return { fieldErrors: { confirm: "The two passwords don't match." } };
+
+  if (!(await allowAttempt("setPassword", await visitorIp()))) return { error: SLOW_DOWN };
 
   const session = await setPasswordWithLink(token, password);
   if (!session) return { error: "This link has expired or was already used. Ask an admin for a new one." };

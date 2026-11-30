@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Card, primaryButtonClass } from "@/components/ui";
 import { requireOrganiser } from "@/lib/auth";
+import { tidyUp } from "@/lib/housekeeping";
 import { formatDay, formatPrice, formatTime } from "@/lib/format";
 import { listDashboardSessions } from "@/lib/organiser";
 
@@ -20,6 +21,7 @@ const icon = { strokeWidth: 1.25, "aria-hidden": true, className: "size-4 shrink
 async function Sessions() {
   await connection();
   const me = await requireOrganiser();
+  await tidyUp();
   const all = await listDashboardSessions(me);
   const upcoming = all.filter((s) => !s.ended);
   const past = all.filter((s) => s.ended).reverse();
@@ -58,7 +60,7 @@ async function Sessions() {
       {past.length > 0 && (
         <details className="group">
           <summary className="cursor-pointer py-2 font-semibold text-navy-500">Past two weeks ({past.length})</summary>
-          <ul className="mt-2 space-y-3 opacity-80">
+          <ul className="mt-2 space-y-3">
             {past.map((s) => (
               <SessionRow key={s.id} s={s} showOrganiser={me.role === "admin"} />
             ))}
@@ -115,6 +117,7 @@ function SessionRow({ s, showOrganiser }: { s: Row; showOrganiser: boolean }) {
                 </Chip>
               )}
               {s.unpaid > 0 && <Chip tone="sand">{s.unpaid} unpaid</Chip>}
+              {s.saysPaid > 0 && <Chip tone="sun">{s.saysPaid} {s.saysPaid === 1 ? "says" : "say"} paid: check</Chip>}
             </>
           )}
           {s.visibility === "private" && (

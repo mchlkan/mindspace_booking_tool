@@ -112,12 +112,14 @@ The app sends **no email**: the club can't send from `mindspace.club@novasbe.pt`
 | 2 | **Booking page tools**: calendar file, cancel until 24 h before (emails built, then removed 29 Nov) | Done |
 | 3 | **Organiser area**: dashboard, one-off/weekly sessions, payments, edit/cancel, profile, uploads, private links | Done |
 | 3b | **No-email rework**: password sign-in with admin invite/reset links, team page, private events via link only, copy participant emails/links | Done |
-| 4 | **Payment holds**: mark expired holds, show "says paid" separately | Open |
-| 6 | **Admin**: all-sessions view, organiser management (invites done in 3b) | Partly done |
-| 7 | **Polish**: GDPR deletion job, rate limiting on booking and sign-in, accessibility pass | Open |
+| 4 | **Payment holds**: mark expired holds, show "says paid" separately | Done (30 Nov) |
+| 6 | **Admin**: all-sessions view, organiser management, account deletion, earnings overview (per month and organiser) | Done (30 Nov) |
+| 7 | **Polish**: privacy page, GDPR anonymising after 12 months, rate limiting on booking and sign-in, accessibility pass | Done (30 Nov) |
 | D | **Deploy**: Vercel (Hobby, team `fams10`) + Neon (Frankfurt, preview DB branches) + Blob (public); live at https://mindspace-booking-tool.vercel.app, admins invited | Done (29 Nov 2026) |
 
 Phase 5 (member verification by email code) was dropped; see PRD-CHANGES.md.
+
+Clean-up without a scheduled job: when an organiser opens the dashboard (at most every 10 minutes per server instance), expired payment holds are marked, bookings of people whose last session ended over 12 months ago lose their name and email (amounts and payment status stay), and old rate-limit counters are removed.
 
 ## 8. Decisions
 
