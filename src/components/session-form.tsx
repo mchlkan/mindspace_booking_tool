@@ -45,6 +45,14 @@ export function SessionForm({ mode, action, defaults, kinds, hasPaymentLink, min
   const [repeat, setRepeat] = useState(v.repeatWeekly === true);
   const isFree = price.trim() === "" || Number(price.replace(",", ".")) === 0;
   const isTraining = kind === "training";
+  const [start, setStart] = useState(String(v.startTime ?? ""));
+  const [end, setEnd] = useState(String(v.endTime ?? ""));
+  // Moving the start keeps the length the same (a 1 h class stays 1 h).
+  const changeStart = (next: string) => {
+    const length = toMinutes(end) - toMinutes(start);
+    setStart(next);
+    if (length > 0) setEnd(fromMinutes(Math.min(toMinutes(next) + length, LAST_SLOT)));
+  };
 
   const text = (name: keyof SessionFormDefaults, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}, hint?: string) => (
     <Field id={`${id}-${name}`} label={label} error={fe[name]} hint={hint}>
@@ -110,8 +118,8 @@ export function SessionForm({ mode, action, defaults, kinds, hasPaymentLink, min
         <h2 className="text-lg font-bold text-navy-700">When</h2>
         {text("date", mode === "create" && repeat ? "First date" : "Date", { type: "date", required: true, min: minDate })}
         <div className="grid grid-cols-2 gap-3">
-          {text("startTime", "Starts", { type: "time", required: true, step: 300 })}
-          {text("endTime", "Ends", { type: "time", required: true, step: 300 })}
+          <TimeSelect id={`${id}-startTime`} name="startTime" label="Starts" value={start} onChange={changeStart} error={fe.startTime} />
+          <TimeSelect id={`${id}-endTime`} name="endTime" label="Ends" value={end} onChange={setEnd} error={fe.endTime} />
         </div>
         <p className="-mt-2 text-sm text-ink-500">Lisbon time.</p>
         {mode === "create" && (
@@ -162,15 +170,13 @@ export function SessionForm({ mode, action, defaults, kinds, hasPaymentLink, min
             <legend className="font-semibold text-navy-700">How people can pay</legend>
             <div className="mt-2 space-y-2">
               <Check name="acceptsCash" defaultChecked={v.acceptsCash} title="Cash on site" hint="Confirmed straight away; you mark it paid at the session." />
-              {isTraining && (
-                <Check
-                  name="acceptsLink"
-                  defaultChecked={v.acceptsLink && hasPaymentLink}
-                  disabled={!hasPaymentLink}
-                  title="Payment link"
-                  hint={hasPaymentLink ? "People pay via your link; the spot is held 24 h until they tap \"I've paid\"." : "Add your payment link in your profile to offer this."}
-                />
-              )}
+              <Check
+                name="acceptsLink"
+                defaultChecked={v.acceptsLink && hasPaymentLink}
+                disabled={!hasPaymentLink}
+                title="Payment link"
+                hint={hasPaymentLink ? "People pay via your link; the spot is held 24 h until they tap \"I've paid\"." : "Add your payment link in your profile to offer this."}
+              />
             </div>
             {(fe.acceptsCash || fe.acceptsLink) && (
               <p className="mt-1 text-sm font-medium text-error">{fe.acceptsCash ?? fe.acceptsLink}</p>
@@ -213,6 +219,41 @@ export function SessionForm({ mode, action, defaults, kinds, hasPaymentLink, min
         <p className="text-center text-sm text-ink-500">Changing the time or place? Let everyone booked know: the app doesn&apos;t send emails.</p>
       )}
     </form>
+  );
+}
+
+const STEP = 15;
+const FIRST_SLOT = 6 * 60;
+const LAST_SLOT = 23 * 60 + 45;
+const toMinutes = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  return h * 60 + m;
+};
+const fromMinutes = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+const SLOTS = Array.from({ length: (LAST_SLOT - FIRST_SLOT) / STEP + 1 }, (_, i) => fromMinutes(FIRST_SLOT + i * STEP));
+
+/** Time picker as a plain list (06:00–23:45, every 15 min): no typing. */
+function TimeSelect(props: { id: string; name: string; label: string; value: string; onChange: (v: string) => void; error?: string }) {
+  // Keep an odd existing time (e.g. 18:10 from before) selectable.
+  const slots = SLOTS.includes(props.value) || !/^\d{2}:\d{2}$/.test(props.value) ? SLOTS : [...SLOTS, props.value].sort();
+  return (
+    <Field id={props.id} label={props.label} error={props.error}>
+      <select
+        id={props.id}
+        name={props.name}
+        value={props.value}
+        onChange={(e) => props.onChange(e.target.value)}
+        aria-invalid={!!props.error}
+        className={inputClass}
+      >
+        {!props.value && <option value="">Choose…</option>}
+        {slots.map((t) => (
+          <option key={t} value={t}>
+            {t}
+          </option>
+        ))}
+      </select>
+    </Field>
   );
 }
 

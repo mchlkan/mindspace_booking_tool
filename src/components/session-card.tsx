@@ -1,5 +1,6 @@
 import { ArrowRight, CalendarDays, Clock, MapPin, Users } from "lucide-react";
 import Link from "next/link";
+import { Avatar } from "@/components/avatar";
 import { SessionBanner } from "@/components/session-banner";
 import type { SessionSummary } from "@/lib/sessions";
 import { formatDay, formatPrice, formatTime } from "@/lib/format";
@@ -52,6 +53,10 @@ export function SessionCard({ session, index }: { session: SessionSummary; index
             <li className="flex items-center gap-2">
               <MapPin className="size-4" {...iconProps} />
               {session.location}
+            </li>
+            <li className="flex items-center gap-2">
+              <Avatar url={session.organiserPhotoUrl} size={22} className="-ml-[3px]" />
+              With {session.organiserName}
             </li>
           </ul>
 

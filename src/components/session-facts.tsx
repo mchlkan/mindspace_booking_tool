@@ -1,4 +1,5 @@
-import { CalendarDays, Clock, MapPin, UserRound } from "lucide-react";
+import { CalendarDays, Clock, MapPin } from "lucide-react";
+import { Avatar } from "@/components/avatar";
 import { formatDay, formatTime } from "@/lib/format";
 
 const iconProps = { strokeWidth: 1.25, "aria-hidden": true } as const;
@@ -9,11 +10,13 @@ export function SessionFacts({
   endsAt,
   location,
   host,
+  hostPhotoUrl,
 }: {
   startsAt: Date;
   endsAt: Date;
   location: string;
   host?: string;
+  hostPhotoUrl?: string | null;
 }) {
   return (
     <ul className="space-y-1.5 text-[15px] text-ink-500">
@@ -32,9 +35,11 @@ export function SessionFacts({
         {location}
       </li>
       {host && (
-        <li className="flex items-center gap-2">
-          <UserRound className="size-4 shrink-0" {...iconProps} />
-          With {host}
+        <li className="flex items-center gap-2 pt-1">
+          <Avatar url={hostPhotoUrl} size={32} className="-ml-1" />
+          <span>
+            With <span className="font-semibold text-navy-700">{host}</span>
+          </span>
         </li>
       )}
     </ul>

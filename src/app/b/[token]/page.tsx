@@ -64,6 +64,7 @@ async function BookingDetails({ token, justBooked }: { token: string; justBooked
           endsAt={booking.endsAt}
           location={booking.location}
           host={booking.organiserName}
+          hostPhotoUrl={booking.organiserPhotoUrl}
         />
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t border-sand-200 pt-4 text-[15px]">
           <dt className="text-ink-500">Name</dt>

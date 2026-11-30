@@ -246,6 +246,7 @@ export async function getBookingByToken(token: string) {
       description: sessions.description,
       cancelCutoffHours: sessions.cancelCutoffHours,
       organiserName: organisers.name,
+      organiserPhotoUrl: organisers.photoUrl,
       paymentLink: organisers.paymentLink,
     })
     .from(bookings)

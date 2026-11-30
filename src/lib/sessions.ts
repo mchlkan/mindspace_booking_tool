@@ -22,9 +22,12 @@ export async function listUpcomingPublicSessions() {
       endsAt: sessions.endsAt,
       priceCents: sessions.priceCents,
       spotLimit: sessions.spotLimit,
+      organiserName: organisers.name,
+      organiserPhotoUrl: organisers.photoUrl,
       spotsTaken: spotsTakenSql,
     })
     .from(sessions)
+    .innerJoin(organisers, eq(organisers.id, sessions.organiserId))
     .leftJoin(bookings, eq(bookings.sessionId, sessions.id))
     .where(
       and(
@@ -33,7 +36,7 @@ export async function listUpcomingPublicSessions() {
         gt(sessions.startsAt, sql`now()`),
       ),
     )
-    .groupBy(sessions.id)
+    .groupBy(sessions.id, organisers.id)
     .orderBy(asc(sessions.startsAt));
 
   return rows.map((r) => ({
@@ -82,6 +85,7 @@ async function getBookableSession(where: SQL) {
       visibility: sessions.visibility,
       privateSlug: sessions.privateSlug,
       organiserName: organisers.name,
+      organiserPhotoUrl: organisers.photoUrl,
       organiserHasPaymentLink: sql<boolean>`${organisers.paymentLink} is not null`,
       spotsTaken: spotsTakenSql,
       matsTaken: matsTakenSql,

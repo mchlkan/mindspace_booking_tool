@@ -41,9 +41,8 @@ export const sessionFields = z
     if (v.endTime <= v.startTime) {
       ctx.addIssue({ code: "custom", path: ["endTime"], message: "End time must be after the start time." });
     }
-    if (v.kind === "event") {
-      if (v.acceptsLink) ctx.addIssue({ code: "custom", path: ["acceptsLink"], message: "Events are paid in cash on site." });
-      if (v.matLimit > 0) ctx.addIssue({ code: "custom", path: ["matLimit"], message: "Events don't lend mats." });
+    if (v.kind === "event" && v.matLimit > 0) {
+      ctx.addIssue({ code: "custom", path: ["matLimit"], message: "Events don't lend mats." });
     }
     if (v.matLimit > v.spotLimit) {
       ctx.addIssue({ code: "custom", path: ["matLimit"], message: "More mats than spots? Lower the mat count." });

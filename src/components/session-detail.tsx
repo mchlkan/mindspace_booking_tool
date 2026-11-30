@@ -34,6 +34,7 @@ export function SessionDetailCard({ session }: { session: SessionDetail }) {
           endsAt={session.endsAt}
           location={session.location}
           host={session.organiserName}
+          hostPhotoUrl={session.organiserPhotoUrl}
         />
 
         {session.description && (

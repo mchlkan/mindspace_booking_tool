@@ -27,6 +27,7 @@ import {
   getManagedSession,
   listDashboardSessions,
   setPaymentStatus,
+  updateProfile,
   updateSession,
 } from "@/lib/organiser";
 import { sessionFields, type SessionFields } from "@/lib/session-input";
@@ -222,6 +223,17 @@ describe("creating sessions", () => {
     await create(admin, fields({ kind: "event", matLimit: 0, acceptsLink: false }));
   });
 
+  test("events can be paid by link once the events manager has one", async () => {
+    const event = fields({ kind: "event", matLimit: 0, acceptsLink: true });
+    const before = await createSessions(joao, event, noRepeat, null);
+    assert.equal(!before.ok && before.field, "acceptsLink");
+    await updateProfile(joao, { name: joao.name, paymentLink: "https://pay.example/joao" });
+    const ok = await createSessions({ ...joao, paymentLink: "https://pay.example/joao" }, event, noRepeat, null);
+    assert.ok(ok.ok);
+    const [row] = await db.select().from(sessions).where(eq(sessions.id, ok.ids[0]));
+    assert.equal(row.acceptsLink, true);
+  });
+
   test("payment link needs a link in the profile; past dates are refused", async () => {
     const noLink = await createSessions(bo, fields(), noRepeat, null);
     assert.deepEqual(noLink, { ok: false, field: "acceptsLink", message: "Add your payment link in your profile first." });
@@ -245,7 +257,9 @@ describe("creating sessions", () => {
     assert.equal(r.error?.issues[0].path[0], "endTime");
     const ok = sessionFields.parse({ ...base, endTime: "11:00" });
     assert.equal(ok.priceCents, 750);
-    assert.equal(sessionFields.safeParse({ ...base, endTime: "11:00", kind: "event", acceptsLink: true }).success, false);
+    // Events can be paid by link too (owner's payment link, checked when saving).
+    assert.equal(sessionFields.safeParse({ ...base, endTime: "11:00", kind: "event", acceptsLink: true }).success, true);
+    assert.equal(sessionFields.safeParse({ ...base, endTime: "11:00", kind: "event", matLimit: "2" }).success, false);
     assert.equal(sessionFields.safeParse({ ...base, endTime: "11:00", acceptsCash: false }).success, false);
   });
 });

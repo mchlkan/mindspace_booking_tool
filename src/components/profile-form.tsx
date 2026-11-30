@@ -2,7 +2,7 @@
 
 import { useActionState, useId } from "react";
 import { changePasswordAction, updateProfileAction, type FormState } from "@/app/dashboard/actions";
-import { ImageInput } from "@/components/image-input";
+import { PhotoCropInput } from "@/components/photo-crop-input";
 import { Alert, Field, inputClass, primaryButtonClass } from "@/components/ui";
 
 const ROLE = { trainer: "Trainer", events_manager: "Events manager", admin: "Admin" } as const;
@@ -30,8 +30,7 @@ export function ProfileForm({
       <Field id={`${id}-name`} label="Name" error={fe.name} hint="Shown to participants as the host.">
         <input id={`${id}-name`} name="name" defaultValue={String(v.name)} autoComplete="name" aria-invalid={!!fe.name} className={inputClass} />
       </Field>
-      {role !== "events_manager" && (
-        <Field
+      <Field
           id={`${id}-link`}
           label="Payment link"
           error={fe.paymentLink}
@@ -48,10 +47,7 @@ export function ProfileForm({
             className={inputClass}
           />
         </Field>
-      )}
-      <div className="max-w-48">
-        <ImageInput name="photo" label="Photo" currentUrl={defaults.photoUrl} error={fe.photo} removeName="removePhoto" aspect="aspect-square" />
-      </div>
+      <PhotoCropInput name="photo" removeName="removePhoto" currentUrl={defaults.photoUrl} error={fe.photo} />
       <button type="submit" disabled={pending} className={`w-full ${primaryButtonClass}`}>
         {pending ? "Saving…" : "Save profile"}
       </button>

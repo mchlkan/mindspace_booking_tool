@@ -47,7 +47,7 @@ async function NewSession() {
           matLimit: kinds[0] === "training" ? "6" : "0",
           price: "",
           acceptsCash: true,
-          acceptsLink: !!me.paymentLink && kinds[0] === "training",
+          acceptsLink: !!me.paymentLink,
           visibility: "public",
           cancelCutoffHours: "24",
           bannerUrl: null,
