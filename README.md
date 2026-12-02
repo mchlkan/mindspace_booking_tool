@@ -4,6 +4,12 @@ Mobile-first booking app for the Mindspace student club: classes and events, boo
 
 **Stack:** Next.js 16 · Tailwind CSS 4 · Postgres (Neon) via Drizzle ORM · Vercel (+ Blob for images). The app sends **no email**.
 
+## Team
+
+Group project for **Applied Programming & AI Fundamentals** (Master's, Nova SBE).
+
+Adrian Ove Dinter · Michael Kania · Felix Römer · Vanessa Weiß
+
 ## Run locally
 
 No accounts or Docker needed. Without `DATABASE_URL`, the app uses an embedded Postgres (PGlite) stored in `./.pglite`.
